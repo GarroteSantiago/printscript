@@ -16,7 +16,7 @@ and 80% JaCoCo test coverage on every module (see [`justfile`](justfile) and
   wires a requested `LanguageVersion` into a concrete lexer/parser/semantic/interpreter/formatter/
   analyzer pipeline and exposes `execute`/`format`/`analyze`/`validate`. Nearly every other class in
   the core exists to be selected or called from here.
-- **The CLI entry point**: [`cli/App.java`](cli/src/main/java/org/example/cli/App.java) — argument
+- **The CLI entry point**: [`cli/App.java`](cli/src/main/java/org/printscript/cli/App.java) — argument
   parsing and I/O wiring around the same four operations.
 - **The full architecture write-up, with diagrams**: [`docs/architecture.md`](docs/architecture.md).
 

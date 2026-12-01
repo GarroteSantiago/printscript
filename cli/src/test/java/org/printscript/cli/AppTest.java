@@ -1,4 +1,4 @@
-package org.example.cli;
+package org.printscript.cli;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;

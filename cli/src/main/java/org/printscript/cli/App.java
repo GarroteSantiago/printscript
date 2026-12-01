@@ -1,4 +1,4 @@
-package org.example.cli;
+package org.printscript.cli;
 
 import java.io.BufferedReader;
 import java.io.IOException;
