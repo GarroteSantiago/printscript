@@ -28,6 +28,18 @@ public class Combine11<
   }
 
   @Override
+  public Pair<E1, E2> readInput(List<Pair<E1, E2>> arguments, SourceSpan span) {
+    return new Pair<>(
+        first.readInput(firsts(arguments), span), second.readInput(seconds(arguments), span));
+  }
+
+  @Override
+  public Pair<E1, E2> readEnv(List<Pair<E1, E2>> arguments, SourceSpan span) {
+    return new Pair<>(
+        first.readEnv(firsts(arguments), span), second.readEnv(seconds(arguments), span));
+  }
+
+  @Override
   public Pair<S1, S2> constDeclaration(
       Name name, Pair<T1, T2> type, Optional<Pair<E1, E2>> initializer, SourceSpan span) {
     return new Pair<>(

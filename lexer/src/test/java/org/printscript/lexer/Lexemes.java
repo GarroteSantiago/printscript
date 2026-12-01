@@ -26,6 +26,11 @@ final class Lexemes implements TokenAlg10<Lexeme> {
   }
 
   @Override
+  public Lexeme printlnName(Lexeme lexeme) {
+    return lexeme;
+  }
+
+  @Override
   public Lexeme numberLiteral(Lexeme lexeme) {
     return lexeme;
   }

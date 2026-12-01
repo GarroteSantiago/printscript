@@ -63,6 +63,8 @@ public final class Lexer<T> implements TokenStream<T> {
     keywords.put("boolean", alg::booleanType);
     keywords.put("true", alg::booleanLiteral);
     keywords.put("false", alg::booleanLiteral);
+    keywords.put("readInput", alg::readInputName);
+    keywords.put("readEnv", alg::readEnvName);
     return new Lexer<>(reader, alg, keywords);
   }
 
@@ -71,6 +73,7 @@ public final class Lexer<T> implements TokenStream<T> {
     keywords.put("let", alg::letKeyword);
     keywords.put("number", alg::numberType);
     keywords.put("string", alg::stringType);
+    keywords.put("println", alg::printlnName);
     return keywords;
   }
 

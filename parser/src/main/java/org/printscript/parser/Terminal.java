@@ -11,10 +11,16 @@ import org.printscript.tokens.Lexeme;
 public final class Terminal {
   final Kind kind;
   final Lexeme lexeme;
+  final Builtin builtin;
 
   Terminal(Kind kind, Lexeme lexeme) {
+    this(kind, lexeme, Builtin.NONE);
+  }
+
+  Terminal(Kind kind, Lexeme lexeme, Builtin builtin) {
     this.kind = kind;
     this.lexeme = lexeme;
+    this.builtin = builtin;
   }
 
   SourceSpan span() {
@@ -23,6 +29,18 @@ public final class Terminal {
 
   String value() {
     return lexeme.value();
+  }
+
+  /**
+   * Which builtin an identifier names. A builtin's name is an identifier to the grammar (it can
+   * appear wherever a name can), but the token algebra already told the parser which builtin it is,
+   * so a call to it is built with that builtin's own algebra method.
+   */
+  enum Builtin {
+    NONE,
+    PRINTLN,
+    READ_INPUT,
+    READ_ENV
   }
 
   /** The terminals of the grammar; matching them is what a recursive-descent parser does. */

@@ -19,6 +19,9 @@ public interface TokenAlg10<T> {
 
   T identifier(Lexeme lexeme);
 
+  /** The name of the {@code println} builtin, a kind of its own so no consumer compares text. */
+  T printlnName(Lexeme lexeme);
+
   T numberLiteral(Lexeme lexeme);
 
   T stringLiteral(Lexeme lexeme);

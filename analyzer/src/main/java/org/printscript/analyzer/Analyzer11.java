@@ -19,6 +19,18 @@ public class Analyzer11 extends Analyzer10 implements StmtAlg11<Void, Shape, Ana
   }
 
   @Override
+  public Shape readInput(List<Shape> arguments, SourceSpan span) {
+    return call(
+        new Shape.Call("readInput", arguments, AnalyzerConfig::restrictReadInputToSimpleArguments),
+        span);
+  }
+
+  @Override
+  public Shape readEnv(List<Shape> arguments, SourceSpan span) {
+    return call(new Shape.Call("readEnv", arguments, config -> false), span);
+  }
+
+  @Override
   public Analysis constDeclaration(
       Name name, Void type, Optional<Shape> initializer, SourceSpan span) {
     return declaration(name, initializer);

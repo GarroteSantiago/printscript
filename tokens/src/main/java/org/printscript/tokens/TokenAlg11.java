@@ -15,4 +15,9 @@ public interface TokenAlg11<T> extends TokenAlg10<T> {
   T booleanType(Lexeme lexeme);
 
   T booleanLiteral(Lexeme lexeme);
+
+  /** The names of the builtins 1.1 adds. */
+  T readInputName(Lexeme lexeme);
+
+  T readEnvName(Lexeme lexeme);
 }

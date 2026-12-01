@@ -10,8 +10,9 @@ Type checking as an algebra over the surface language, and the producer of the c
 - Every type rule lives in the method of the construct it governs: `add` joins text or adds
   numbers, `subtract`/`multiply`/`divide` need two numbers, `ifElse` needs a boolean. A new
   operator is a new syntax method, and the checker stops compiling until it has a rule.
-- Builtins are looked up by name per version: `println` in 1.0; `readInput` and `readEnv` in 1.1,
-  which take their type from the context and are elaborated with that type as a `ValueTypeAlg`.
+- Each builtin is a method of the syntax algebra: `println` in 1.0; `readInput` and `readEnv` in
+  1.1, which take their type from the context and are elaborated with that type as a
+  `ValueTypeAlg`. A plain `call` names nothing the version knows, so it is an unknown callable.
 - `Type` / `Types`: the checker's stored representation of types, built by the syntax's type
   algebra and convertible to any `ValueTypeAlg11` (§7.4). `unit` is the type of `println(…)`.
 - `Scope`: immutable symbol table; a failed statement never produces one.

@@ -11,8 +11,8 @@ import org.printscript.typechecker.CheckableStatement.Elaborated;
 
 /**
  * Type checking for PrintScript 1.1, extending the 1.0 checker (paper §5.2, Fig. 7) with booleans,
- * {@code const}, {@code if}/{@code else} and the builtins {@code readInput} and {@code readEnv}. It
- * elaborates into the 1.1 core, so it demands a {@link CoreAlg11}.
+ * {@code const}, {@code if}/{@code else} and the builtins {@code readInput} and {@code readEnv},
+ * each a method of its own. It elaborates into the 1.1 core, so it demands a {@link CoreAlg11}.
  */
 public class Checker11<K, X, Y> extends Checker10<X, Y>
     implements StmtAlg11<Type, Checkable<X>, CheckableStatement<Y>> {
@@ -21,14 +21,22 @@ public class Checker11<K, X, Y> extends Checker10<X, Y>
   public Checker11(CoreAlg11<K, X, Y> core) {
     super(core);
     this.core = core;
-    builtin(
-        "readInput",
-        (name, arguments, scope, expected, span) ->
-            contextual(name, arguments, scope, expected, span, core::readInput));
-    builtin(
-        "readEnv",
-        (name, arguments, scope, expected, span) ->
-            contextual(name, arguments, scope, expected, span, core::readEnv));
+  }
+
+  @Override
+  public Checkable<X> readInput(List<Checkable<X>> arguments, SourceSpan span) {
+    return checkable(
+        span,
+        (scope, expected) ->
+            contextual("readInput", arguments, scope, expected, span, core::readInput));
+  }
+
+  @Override
+  public Checkable<X> readEnv(List<Checkable<X>> arguments, SourceSpan span) {
+    return checkable(
+        span,
+        (scope, expected) ->
+            contextual("readEnv", arguments, scope, expected, span, core::readEnv));
   }
 
   @Override

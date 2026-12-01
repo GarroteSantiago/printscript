@@ -27,6 +27,16 @@ class Terminals11 extends Terminals10 implements TokenAlg11<Terminal> {
   }
 
   @Override
+  public Terminal readInputName(Lexeme lexeme) {
+    return new Terminal(Kind.IDENTIFIER, lexeme, Terminal.Builtin.READ_INPUT);
+  }
+
+  @Override
+  public Terminal readEnvName(Lexeme lexeme) {
+    return new Terminal(Kind.IDENTIFIER, lexeme, Terminal.Builtin.READ_ENV);
+  }
+
+  @Override
   public Terminal booleanLiteral(Lexeme lexeme) {
     return new Terminal(Kind.BOOLEAN_LITERAL, lexeme);
   }

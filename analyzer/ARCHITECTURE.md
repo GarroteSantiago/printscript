@@ -4,6 +4,8 @@ Static analysis as another algebra over the surface language: `Analyzer10 implem
 StmtAlg10<Void, Shape, Analysis>` and `Analyzer11` extending it. Adding it touched no other module,
 the cheap side of the Expression Problem.
 
+- Each builtin method (`println`, `readInput`) decides whether the config restricts its
+  argument; a plain call is never restricted. No rule looks at names.
 - `Shape` (expressions) is computed bottom-up, like the paper's internal visitors (§5.1): whether
   the expression is a plain identifier or literal, its span, and every call inside it in source
   order.

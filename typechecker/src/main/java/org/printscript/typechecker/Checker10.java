@@ -2,9 +2,7 @@ package org.printscript.typechecker;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.printscript.core.CoreAlg10;
 import org.printscript.diagnostics.Diagnostic;
@@ -35,33 +33,9 @@ public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableS
 
   private final CoreAlg10<X, Y> core;
   private final Types types = new Types();
-  private final Map<String, Builtin<X>> builtins = new HashMap<>();
 
   public Checker10(CoreAlg10<X, Y> core) {
     this.core = core;
-    builtins.put(
-        "println",
-        (name, arguments, scope, expected, span) -> {
-          requireArity(name, arguments, span);
-          Typed<X> argument = arguments.getFirst().check(scope, Optional.of(Types.STRING));
-          return typed(Types.UNIT, core.println(argument.core()));
-        });
-  }
-
-  /** A builtin's type rule; it elaborates the call or throws. */
-  @FunctionalInterface
-  protected interface Builtin<X> {
-    Typed<X> check(
-        String name,
-        List<Checkable<X>> arguments,
-        Scope scope,
-        Optional<Type> expected,
-        SourceSpan span);
-  }
-
-  /** Makes {@code name} callable; versions add their builtins this way. */
-  protected final void builtin(String name, Builtin<X> rule) {
-    builtins.put(name, rule);
   }
 
   // ── types
@@ -158,16 +132,25 @@ public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableS
         });
   }
 
+  /** {@code println} prints a value of any type; its argument is checked expecting a string. */
+  @Override
+  public Checkable<X> println(List<Checkable<X>> arguments, SourceSpan span) {
+    return checkable(
+        span,
+        (scope, expected) -> {
+          requireArity("println", arguments, span);
+          Typed<X> argument = arguments.getFirst().check(scope, Optional.of(Types.STRING));
+          return typed(Types.UNIT, core.println(argument.core()));
+        });
+  }
+
+  /** Every builtin has its own method, so a plain call names nothing this version knows. */
   @Override
   public Checkable<X> call(String callee, List<Checkable<X>> arguments, SourceSpan span) {
     return checkable(
         span,
         (scope, expected) -> {
-          Builtin<X> rule = builtins.get(callee);
-          if (rule == null) {
-            throw error("Unknown callable '" + callee + "'", span);
-          }
-          return rule.check(callee, arguments, scope, expected, span);
+          throw error("Unknown callable '" + callee + "'", span);
         });
   }
 

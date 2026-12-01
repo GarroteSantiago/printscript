@@ -68,10 +68,22 @@ public class Analyzer10 implements StmtAlg10<Void, Shape, Analysis> {
   }
 
   @Override
+  public Shape println(List<Shape> arguments, SourceSpan span) {
+    return call(
+        new Shape.Call("println", arguments, AnalyzerConfig::restrictPrintlnToSimpleArguments),
+        span);
+  }
+
+  @Override
   public Shape call(String callee, List<Shape> arguments, SourceSpan span) {
+    return call(new Shape.Call(callee, arguments, config -> false), span);
+  }
+
+  /** A call's shape: the call itself first, then every call inside its arguments. */
+  protected static Shape call(Shape.Call call, SourceSpan span) {
     List<Shape.Call> calls = new ArrayList<>();
-    calls.add(new Shape.Call(callee, arguments));
-    arguments.forEach(argument -> calls.addAll(argument.calls()));
+    calls.add(call);
+    call.arguments().forEach(argument -> calls.addAll(argument.calls()));
     return new Shape(false, span, List.copyOf(calls));
   }
 
@@ -107,13 +119,9 @@ public class Analyzer10 implements StmtAlg10<Void, Shape, Analysis> {
   protected static void reportCalls(
       Shape expression, AnalyzerConfig config, Consumer<Diagnostic> findings) {
     for (Shape.Call call : expression.calls()) {
-      boolean restricted =
-          switch (call.callee()) {
-            case "println" -> config.restrictPrintlnToSimpleArguments();
-            case "readInput" -> config.restrictReadInputToSimpleArguments();
-            default -> false;
-          };
-      if (restricted && !call.arguments().isEmpty() && !call.arguments().getFirst().simple()) {
+      if (call.restricted().test(config)
+          && !call.arguments().isEmpty()
+          && !call.arguments().getFirst().simple()) {
         findings.accept(
             finding(
                 call.callee() + " argument must be an identifier or literal",

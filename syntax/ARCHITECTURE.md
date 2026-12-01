@@ -5,7 +5,9 @@ that runs two operations over one parse.
 
 - `TypeAlg10<T>`, `ExprAlg10<E>`, `StmtAlg10<T, E, S>`: type annotations, expressions and
   statements of 1.0. Literal kinds and each binary operator are expression variants of their own
-  (`add`, `subtract`, …), so an operation decides per operator what it means.
+  (`add`, `subtract`, …), and so is each builtin (`println`; `readInput` and `readEnv` in 1.1), so
+  an operation decides per operator and per builtin what it means. `call` is left for names that
+  aren't builtins of the version.
 - `TypeAlg11`, `ExprAlg11`, `StmtAlg11`: 1.1 by extension: `booleanType`, `booleanLiteral`,
   `constDeclaration`, `ifElse`.
 - `StatementStream<S>`: the pull port for statements of any representation.

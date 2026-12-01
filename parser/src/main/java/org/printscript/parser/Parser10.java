@@ -167,11 +167,21 @@ public class Parser10<T, E, S> implements StatementStream<S> {
         }
         Terminal rightParen = consume(Kind.RIGHT_PAREN, "Expected ')' after call arguments");
         SourceSpan span = spanning(identifier.span(), rightParen);
-        return new Parsed<>(alg.call(identifier.value(), List.copyOf(arguments), span), span);
+        return new Parsed<>(call(identifier, List.copyOf(arguments), span), span);
       }
       return new Parsed<>(alg.identifier(identifier.value(), identifier.span()), identifier.span());
     }
     throw error(current, "Expected expression");
+  }
+
+  /**
+   * A call: the callee's builtin method if the token algebra marked it as one, else a plain call.
+   */
+  protected E call(Terminal callee, List<E> arguments, SourceSpan span) {
+    if (callee.builtin == Terminal.Builtin.PRINTLN) {
+      return alg.println(arguments, span);
+    }
+    return alg.call(callee.value(), arguments, span);
   }
 
   protected Parsed<List<S>> block() {

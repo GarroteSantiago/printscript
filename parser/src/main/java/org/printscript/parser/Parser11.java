@@ -55,6 +55,15 @@ public class Parser11<T, E, S> extends Parser10<T, E, S> {
   }
 
   @Override
+  protected E call(Terminal callee, List<E> arguments, SourceSpan span) {
+    return switch (callee.builtin) {
+      case READ_INPUT -> alg.readInput(arguments, span);
+      case READ_ENV -> alg.readEnv(arguments, span);
+      default -> super.call(callee, arguments, span);
+    };
+  }
+
+  @Override
   protected T typeAnnotation() {
     if (match(Kind.BOOLEAN_TYPE)) {
       return alg.booleanType(previous().span());

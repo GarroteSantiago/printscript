@@ -52,6 +52,16 @@ public class FormatTokens11 extends FormatTokens10 implements TokenAlg11<FormatT
   }
 
   @Override
+  public FormatToken readInputName(Lexeme lexeme) {
+    return plain(lexeme);
+  }
+
+  @Override
+  public FormatToken readEnvName(Lexeme lexeme) {
+    return plain(lexeme);
+  }
+
+  @Override
   public FormatToken leftParen(Lexeme lexeme) {
     return new FormatToken(lexeme) {
       @Override

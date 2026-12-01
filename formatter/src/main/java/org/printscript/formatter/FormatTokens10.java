@@ -55,10 +55,16 @@ public class FormatTokens10 implements TokenAlg10<FormatToken> {
 
   @Override
   public FormatToken identifier(Lexeme lexeme) {
+    return plain(lexeme);
+  }
+
+  /** {@code println}: the formatter puts the configured blank lines after its statements. */
+  @Override
+  public FormatToken printlnName(Lexeme lexeme) {
     return new FormatToken(lexeme) {
       @Override
       boolean isPrintlnName() {
-        return "println".equals(value());
+        return true;
       }
     };
   }

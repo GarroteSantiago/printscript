@@ -32,10 +32,6 @@ public class FormatToken {
     return lexeme.trivia();
   }
 
-  final String value() {
-    return lexeme.value();
-  }
-
   Optional<String> ownSpacing(FormatToken previous, FormatterConfigProvider config) {
     return previous.spacingAfter(this, config);
   }

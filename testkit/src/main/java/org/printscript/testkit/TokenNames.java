@@ -33,6 +33,11 @@ public final class TokenNames implements TokenAlg11<String> {
   }
 
   @Override
+  public String printlnName(Lexeme lexeme) {
+    return name("PRINTLN", lexeme);
+  }
+
+  @Override
   public String numberLiteral(Lexeme lexeme) {
     return name("NUMBER", lexeme);
   }
@@ -120,6 +125,16 @@ public final class TokenNames implements TokenAlg11<String> {
   @Override
   public String booleanType(Lexeme lexeme) {
     return name("BOOLEAN_TYPE", lexeme);
+  }
+
+  @Override
+  public String readInputName(Lexeme lexeme) {
+    return name("READ_INPUT", lexeme);
+  }
+
+  @Override
+  public String readEnvName(Lexeme lexeme) {
+    return name("READ_ENV", lexeme);
   }
 
   @Override

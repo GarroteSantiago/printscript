@@ -116,5 +116,8 @@ Stages never depend on each other: they meet at the algebra interfaces in `token
 - Variables require explicit type annotations. Numbers use decimal semantics.
 - Config files are JSON, read in `toolchain`; `FormatterConfig` and `AnalyzerConfig` are not
   coupled to a file format.
-- Equality on kinds is used in exactly two places, both by nature: the parser matches grammar
-  terminals (as the paper's own `parseExp` does, §3), and builtins are looked up by name.
+- Builtins are kinds like any other: `println` is a token kind and a method of `ExprAlg10`,
+  `readInput` and `readEnv` of `ExprAlg11`. The lexer's keyword table is the one place their
+  names are matched, so no operation compares names.
+- Equality on kinds is used in one place, by nature: the parser matches grammar terminals (as
+  the paper's own `parseExp` does, §3).

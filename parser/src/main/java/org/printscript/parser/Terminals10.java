@@ -27,6 +27,11 @@ class Terminals10 implements TokenAlg10<Terminal> {
   }
 
   @Override
+  public Terminal printlnName(Lexeme lexeme) {
+    return new Terminal(Kind.IDENTIFIER, lexeme, Terminal.Builtin.PRINTLN);
+  }
+
+  @Override
   public Terminal numberLiteral(Lexeme lexeme) {
     return new Terminal(Kind.NUMBER_LITERAL, lexeme);
   }

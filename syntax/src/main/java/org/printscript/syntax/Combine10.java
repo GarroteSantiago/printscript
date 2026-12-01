@@ -80,6 +80,12 @@ public class Combine10<
   }
 
   @Override
+  public Pair<E1, E2> println(List<Pair<E1, E2>> arguments, SourceSpan span) {
+    return new Pair<>(
+        first.println(firsts(arguments), span), second.println(seconds(arguments), span));
+  }
+
+  @Override
   public Pair<E1, E2> call(String callee, List<Pair<E1, E2>> arguments, SourceSpan span) {
     return new Pair<>(
         first.call(callee, firsts(arguments), span), second.call(callee, seconds(arguments), span));

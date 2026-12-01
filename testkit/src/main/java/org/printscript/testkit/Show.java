@@ -70,6 +70,21 @@ public class Show implements StmtAlg11<String, String, String> {
   }
 
   @Override
+  public String println(List<String> arguments, SourceSpan span) {
+    return call("println", arguments, span);
+  }
+
+  @Override
+  public String readInput(List<String> arguments, SourceSpan span) {
+    return call("readInput", arguments, span);
+  }
+
+  @Override
+  public String readEnv(List<String> arguments, SourceSpan span) {
+    return call("readEnv", arguments, span);
+  }
+
+  @Override
   public String call(String callee, List<String> arguments, SourceSpan span) {
     return callee + "(" + String.join(", ", arguments) + ")";
   }

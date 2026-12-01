@@ -107,6 +107,17 @@ class LexerTest {
   }
 
   @Test
+  public void builtinNamesAreKindsOfTheirOwnPerVersion() {
+    assertEquals(
+        List.of(
+            List.of("PRINTLN:println", "IDENTIFIER:readInput", "IDENTIFIER:readEnv", END),
+            List.of("PRINTLN:println", "READ_INPUT:readInput", "READ_ENV:readEnv", END)),
+        List.of(
+            tokenNames10("println readInput readEnv"), tokenNames11("println readInput readEnv")),
+        "1.0 knows println; 1.1 adds readInput and readEnv");
+  }
+
+  @Test
   public void whitespaceAndCommentsBecomeTheNextTokensTrivia() {
     Lexer<Lexeme> lexer = Lexer.v1_0(new StringReader("  # note\nx\n"), new Lexemes());
     assertEquals(

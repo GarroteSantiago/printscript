@@ -42,4 +42,25 @@ class TestSourcesTest {
             "const t: string = 'a'; let b: boolean = true; if (b) { println(t); } else {}"),
         "1.1 statements");
   }
+
+  @Test
+  public void showsEachBuiltinCall() {
+    assertEquals(
+        List.of(
+            "println(1);",
+            "let a: number = readInput(\"age\");",
+            "let h: string = readEnv(\"HOME\");",
+            "f();"),
+        TestSources.shown11(
+            "println(1); let a: number = readInput('age'); let h: string = readEnv('HOME'); f();"),
+        "each builtin is its own algebra method, and other calls stay plain");
+  }
+
+  @Test
+  public void namesEachBuiltinToken() {
+    assertEquals(
+        List.of("PRINTLN:println", "READ_INPUT:readInput", "READ_ENV:readEnv", "EOF"),
+        TestSources.tokenNames11("println readInput readEnv"),
+        "builtin names are token kinds of their own");
+  }
 }

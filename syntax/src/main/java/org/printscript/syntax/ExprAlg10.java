@@ -24,6 +24,12 @@ public interface ExprAlg10<E> {
 
   E divide(E left, E right, SourceSpan span);
 
-  /** A call {@code callee(args)}; the grammar allows zero or one argument. */
+  /** {@code println(args)}: the 1.0 builtin, a variant of its own like every other kind. */
+  E println(List<E> arguments, SourceSpan span);
+
+  /**
+   * A call to a name that is not a builtin of this version, such as {@code readInput} in 1.0. The
+   * grammar allows zero or one argument; type checking rejects it as an unknown callable.
+   */
   E call(String callee, List<E> arguments, SourceSpan span);
 }
