@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.printscript.analyzer.AnalyzerConfig;
 import org.printscript.analyzer.NamingStyle;
+import org.printscript.analyzer.NamingStyles;
 import org.printscript.formatter.FormatterConfig;
 import org.printscript.formatter.FormatterConfigProvider;
 
@@ -70,8 +71,9 @@ public final class JsonPrintScriptConfigReader implements PrintScriptConfigReade
 
     Object identifierFormat = values.get("identifier_format");
     boolean checkIdentifierNaming = identifierFormat != null;
+    NamingStyles styles = new NamingStyles();
     NamingStyle namingStyle =
-        "camel case".equals(identifierFormat) ? NamingStyle.CAMEL_CASE : NamingStyle.SNAKE_CASE;
+        "camel case".equals(identifierFormat) ? styles.camelCase() : styles.snakeCase();
 
     boolean restrictPrintln =
         Boolean.TRUE.equals(values.get("mandatory-variable-or-literal-in-println"));

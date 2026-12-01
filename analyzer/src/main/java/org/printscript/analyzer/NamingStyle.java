@@ -1,31 +1,26 @@
 package org.printscript.analyzer;
 
-public interface NamingStyle {
-  <R> R accept(NamingStyleVisitor<R> visitor);
+import java.util.regex.Pattern;
 
-  NamingStyle SNAKE_CASE =
-      new NamingStyle() {
-        @Override
-        public <R> R accept(NamingStyleVisitor<R> visitor) {
-          return visitor.visitSnakeCase();
-        }
+/**
+ * A naming style as the analyzer stores it in its config: the rule a name must match and the label
+ * diagnostics use. Built only by {@link NamingStyles}.
+ */
+public final class NamingStyle {
+  private final String label;
+  private final Pattern pattern;
 
-        @Override
-        public String toString() {
-          return "SNAKE_CASE";
-        }
-      };
+  NamingStyle(String label, String regex) {
+    this.label = label;
+    this.pattern = Pattern.compile(regex);
+  }
 
-  NamingStyle CAMEL_CASE =
-      new NamingStyle() {
-        @Override
-        public <R> R accept(NamingStyleVisitor<R> visitor) {
-          return visitor.visitCamelCase();
-        }
+  public boolean matches(String name) {
+    return pattern.matcher(name).matches();
+  }
 
-        @Override
-        public String toString() {
-          return "CAMEL_CASE";
-        }
-      };
+  @Override
+  public String toString() {
+    return label;
+  }
 }

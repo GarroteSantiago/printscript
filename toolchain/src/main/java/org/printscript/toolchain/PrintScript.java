@@ -4,12 +4,10 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.printscript.analyzer.Analysis;
+import org.printscript.analyzer.Analyzer10;
+import org.printscript.analyzer.Analyzer11;
 import org.printscript.analyzer.AnalyzerConfig;
-import org.printscript.analyzer.NamingStyleRules;
-import org.printscript.analyzer.StaticAnalyzer;
-import org.printscript.ast.LegacyAst;
-import org.printscript.ast.StatementSource;
-import org.printscript.ast.nodes.statements.StatementSyntax;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticException;
 import org.printscript.diagnostics.Severity;
@@ -29,14 +27,17 @@ import org.printscript.interpreter.RuntimeEnvironment;
 import org.printscript.lexer.Lexer;
 import org.printscript.parser.Parser10;
 import org.printscript.parser.Parser11;
+import org.printscript.syntax.Combine10;
+import org.printscript.syntax.Combine11;
+import org.printscript.syntax.Pair;
 import org.printscript.syntax.StatementStream;
 import org.printscript.tokens.TokenStream;
+import org.printscript.typechecker.CheckableStatement;
+import org.printscript.typechecker.CheckableStatement.Elaborated;
 import org.printscript.typechecker.CheckedStatements;
 import org.printscript.typechecker.Checker10;
 import org.printscript.typechecker.Checker11;
 import org.printscript.typechecker.Scope;
-import org.printscript.typechecker.SemanticContext;
-import org.printscript.typechecker.ValidatingStatementSource;
 
 /**
  * The use-case facade and composition root for PrintScript: {@link #execute}, {@link #format},
@@ -59,9 +60,8 @@ public final class PrintScript {
     StatementStream<Executor> program(
         Reader source, OutputPort output, InputPort input, EnvironmentPort env);
 
-    StatementSource legacyStatements(Reader source);
-
-    boolean v11();
+    /** Each statement checked and analyzed from one parse (paper §7.3, {@code Combine}). */
+    StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(Reader source);
   }
 
   private static final Language V1_0 =
@@ -80,13 +80,11 @@ public final class PrintScript {
         }
 
         @Override
-        public StatementSource legacyStatements(Reader source) {
-          return legacy(Parser10.v1_0(alg -> Lexer.v1_0(source, alg), new LegacyAst()));
-        }
-
-        @Override
-        public boolean v11() {
-          return false;
+        public StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(
+            Reader source) {
+          return Parser10.v1_0(
+              alg -> Lexer.v1_0(source, alg),
+              new Combine10<>(new Checker10<>(new Eval10(text -> {})), new Analyzer10()));
         }
       };
 
@@ -107,13 +105,11 @@ public final class PrintScript {
         }
 
         @Override
-        public StatementSource legacyStatements(Reader source) {
-          return legacy(Parser11.v1_1(alg -> Lexer.v1_1(source, alg), new LegacyAst()));
-        }
-
-        @Override
-        public boolean v11() {
-          return true;
+        public StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(
+            Reader source) {
+          return Parser11.v1_1(
+              alg -> Lexer.v1_1(source, alg),
+              new Combine11<>(new Checker11<>(new Eval11(text -> {})), new Analyzer11()));
         }
       };
 
@@ -130,20 +126,6 @@ public final class PrintScript {
             return V1_1;
           }
         });
-  }
-
-  private static StatementSource legacy(StatementStream<StatementSyntax> statements) {
-    return new StatementSource() {
-      @Override
-      public boolean hasNext() {
-        return statements.hasNext();
-      }
-
-      @Override
-      public StatementSyntax next() {
-        return statements.next();
-      }
-    };
   }
 
   public CommandResult<RuntimeEnvironment> execute(
@@ -187,26 +169,28 @@ public final class PrintScript {
       AnalyzerConfig config,
       Consumer<Diagnostic> diagnosticSink,
       ProgressReporter progress) {
-    Language language = languageFor(version);
     AtomicInteger diagnosticCount = new AtomicInteger();
     AtomicInteger errorCount = new AtomicInteger();
+    Consumer<Diagnostic> counted =
+        diagnostic -> {
+          diagnosticSink.accept(diagnostic);
+          diagnosticCount.incrementAndGet();
+          if (diagnostic.severity() == Severity.ERROR) {
+            errorCount.incrementAndGet();
+          }
+        };
     try {
       progress.report(READING_STATEMENTS);
-      var validated =
-          new ValidatingStatementSource(
-              language.legacyStatements(source), SemanticContext.forVersion(language.v11()));
+      StatementStream<Pair<CheckableStatement<Executor>, Analysis>> statements =
+          languageFor(version).analysis(source);
       progress.report("Analyzing statements");
-      new StaticAnalyzer(NamingStyleRules.v1())
-          .analyzeAll(
-              validated,
-              config,
-              diagnostic -> {
-                diagnosticSink.accept(diagnostic);
-                diagnosticCount.incrementAndGet();
-                if (diagnostic.severity() == Severity.ERROR) {
-                  errorCount.incrementAndGet();
-                }
-              });
+      Scope scope = Scope.empty();
+      while (statements.hasNext()) {
+        Pair<CheckableStatement<Executor>, Analysis> statement = statements.next();
+        Elaborated<Executor> checked = statement.first().check(scope);
+        scope = checked.scope();
+        statement.second().report(config, counted);
+      }
       return CommandResult.success(new AnalysisResult(diagnosticCount.get(), errorCount.get()));
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());

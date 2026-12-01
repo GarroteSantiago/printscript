@@ -1,7 +1,6 @@
 module org.printscript.analyzer {
   requires transitive org.printscript.diagnostics;
-  requires transitive org.printscript.ast;
-  requires transitive org.printscript.typetable;
+  requires transitive org.printscript.syntax;
 
   exports org.printscript.analyzer;
 }
