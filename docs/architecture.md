@@ -26,6 +26,22 @@ it. Section and figure numbers below refer to that paper.
 - [CLI](../cli/ARCHITECTURE.md) and [REPL](../repl/ARCHITECTURE.md): adapters
 - [Testkit](../testkit/ARCHITECTURE.md): test algebras and fixtures
 
+## Diagrams
+
+Rendered SVGs in [`docs/diagrams`](diagrams), from the outside in:
+
+| | |
+|---|---|
+| [L0 Context](diagrams/01-l0-context.svg) | who uses PrintScript |
+| [L1 Layers](diagrams/02-l1-layers.svg) | the 15 modules in six layers |
+| [L2 Modules](diagrams/03-l2-modules.svg) | stages meet only at `tokens`, `syntax` and `core` |
+| [L3 Pipeline](diagrams/04-l3-pipeline.svg) | each arrow is an algebra being called |
+| [L4 The pattern](diagrams/05-l4-algebras.svg) | interfaces, extension and implementations |
+| [L5 One statement](diagrams/06-l5-statement.svg) | `println("n=" + x)`, call by call |
+| [Build logic](diagrams/07-build-logic.svg) | the convention plugins in `buildSrc` |
+| [Dependencies](diagrams/08-module-deps.svg) | `module-info.java` is the dependency list |
+| [Build & ship](diagrams/09-ship.svg) | from commit to release |
+
 ## The pattern
 
 An algebra interface has one factory method per kind and a generic result type (§3):
