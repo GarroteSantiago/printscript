@@ -10,15 +10,19 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import org.printscript.ast.LegacyAst;
-import org.printscript.ast.nodes.statements.StatementSyntax;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticCode;
 import org.printscript.diagnostics.DiagnosticException;
+import org.printscript.interpreter.Eval10;
+import org.printscript.interpreter.Eval11;
+import org.printscript.interpreter.Executor;
 import org.printscript.lexer.Lexer;
 import org.printscript.parser.Parser10;
 import org.printscript.parser.Parser11;
 import org.printscript.syntax.StatementStream;
+import org.printscript.typechecker.CheckableStatement;
+import org.printscript.typechecker.Checker10;
+import org.printscript.typechecker.Checker11;
 
 /**
  * The REPL adapter: a second, thin composition root alongside {@code cli}, reading statements from
@@ -67,7 +71,7 @@ public final class Repl {
    */
   public static void run(Reader input, boolean v11, PrintStream out, PrintStream err) {
     BufferedReader lineReader = new BufferedReader(input);
-    ReplSession session = new ReplSession(v11, out::println);
+    ReplSession session = new ReplSession();
     StringBuilder buffer = new StringBuilder();
 
     out.print(PROMPT);
@@ -81,7 +85,7 @@ public final class Repl {
       boolean continuing = !buffer.isEmpty();
       buffer.append(line).append('\n');
 
-      Parsed parsed = parse(buffer.toString(), v11);
+      Parsed parsed = parse(buffer.toString(), v11, out);
       boolean forceEvaluation = continuing && line.isBlank();
       if (parsed.endedTooEarly() && !forceEvaluation) {
         out.print(CONTINUATION_PROMPT);
@@ -89,7 +93,7 @@ public final class Repl {
         continue;
       }
 
-      for (StatementSyntax statement : parsed.statements()) {
+      for (CheckableStatement<Executor> statement : parsed.statements()) {
         printAll(session.step(statement), err);
       }
       printAll(parsed.syntaxError(), err);
@@ -112,7 +116,8 @@ public final class Repl {
    * any). {@link #endedTooEarly} is the parser's own verdict that more input could complete the
    * buffer — never a guess made here from tokens.
    */
-  private record Parsed(List<StatementSyntax> statements, List<Diagnostic> syntaxError) {
+  private record Parsed(
+      List<CheckableStatement<Executor>> statements, List<Diagnostic> syntaxError) {
     boolean endedTooEarly() {
       return syntaxError.stream()
           .anyMatch(diagnostic -> diagnostic.code() == DiagnosticCode.UNEXPECTED_END_OF_INPUT);
@@ -124,14 +129,20 @@ public final class Repl {
    * fully buffered, so this never blocks: a syntax error is a normal, bounded parse failure here,
    * not the state {@link Repl}'s class doc describes needing to recover from.
    */
-  private static Parsed parse(String source, boolean v11) {
-    List<StatementSyntax> statements = new ArrayList<>();
+  private static Parsed parse(String source, boolean v11, PrintStream out) {
+    List<CheckableStatement<Executor>> statements = new ArrayList<>();
     try {
-      StatementStream<StatementSyntax> reader;
+      StatementStream<CheckableStatement<Executor>> reader;
       if (v11) {
-        reader = Parser11.v1_1(alg -> Lexer.v1_1(new StringReader(source), alg), new LegacyAst());
+        reader =
+            Parser11.v1_1(
+                alg -> Lexer.v1_1(new StringReader(source), alg),
+                new Checker11<>(new Eval11(out::println)));
       } else {
-        reader = Parser10.v1_0(alg -> Lexer.v1_0(new StringReader(source), alg), new LegacyAst());
+        reader =
+            Parser10.v1_0(
+                alg -> Lexer.v1_0(new StringReader(source), alg),
+                new Checker10<>(new Eval10(out::println)));
       }
       while (reader.hasNext()) {
         statements.add(reader.next());

@@ -28,4 +28,14 @@ public record RuntimeEnvironment(Map<String, RuntimeValue> values) {
     next.put(name, value);
     return new RuntimeEnvironment(next);
   }
+
+  /**
+   * This environment with the values {@code inner} holds for the names already here, which is how a
+   * block ends: assignments to outer variables survive, declarations made inside don't.
+   */
+  public RuntimeEnvironment keepUpdatesFrom(RuntimeEnvironment inner) {
+    Map<String, RuntimeValue> next = new HashMap<>(values);
+    next.replaceAll((name, value) -> inner.find(name).orElse(value));
+    return new RuntimeEnvironment(next);
+  }
 }

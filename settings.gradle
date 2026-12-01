@@ -27,6 +27,7 @@ javaModules {
         'types',
         'ast',
         'syntax',
+        'core',
         'parser',
         'typetable',
         'typechecker',
