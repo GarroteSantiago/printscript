@@ -1,57 +1,21 @@
 # Interpreter Module
 
-The interpreter executes validated statements.
+Evaluation as an algebra over the typed core (`core.CoreAlg`), with an `Evaluator` per expression
+and an `Executor` per statement, like the paper's statement factory (§6.2, Fig. 9).
 
-Responsibilities:
+- `Eval10 implements CoreAlg10<Evaluator, Executor>` and `Eval11 extends Eval10 implements
+  CoreAlg11<ValueReader, Evaluator, Executor>`.
+- Values are built only through a value algebra (`ValueAlg10`/`ValueAlg11`, implemented by
+  `RuntimeValues`), never with constructors, which is how the paper makes values extensible
+  (§7.4). `RuntimeValue` exposes `show()`, `number()` and `bool()`; like the paper's
+  `IntValue.getInt()` the accessors trust the producer, here the type checker.
+- `RuntimeEnvironment` is immutable; `ifElse` keeps updates to outer variables and drops the
+  block's own declarations.
+- Side effects go through `OutputPort`, `InputPort` and `EnvironmentPort`. The one-argument
+  `Eval11` constructor wires ports that refuse `readInput`/`readEnv`, which then fail at run time.
+- `Interpreter.executeAll` runs a `StatementStream<Executor>`.
 
-- statement execution
-- expression evaluation
-- runtime values
-- immutable runtime environment
-- output port integration
-- runtime diagnostics
+Numbers are `BigDecimal`; division uses `DECIMAL128`. Division by zero, a variable without a value,
+an unset environment variable and text that doesn't convert are RUNTIME diagnostics.
 
-Execution should follow this flow:
-
-```text
-parse statement
-  -> validate statement
-  -> execute statement
-  -> continue
-```
-
-Runtime state should be immutable. Assignment returns a new environment with the updated binding.
-
-This means PrintScript variables may still be reassigned, but the interpreter state object is replaced instead of mutated in place.
-
-Runtime errors should stop execution immediately.
-
-Numbers should use decimal semantics to avoid floating-point surprises.
-
-Callable statements should return values. When no meaningful value exists, the result should be equivalent to Kotlin's `Unit`.
-
-`println` returns the unit value after writing to the output port.
-
-## Swappable per-version behavior
-
-Version-specific literal behavior is abstracted behind small strategy interfaces rather than
-hardcoded in `switch` statements, so a future language version can swap them in without touching
-this module's dispatch logic:
-
-- `ArithmeticOperators` — what a binary operator (`PLUS`/`MINUS`/`STAR`/`SLASH`) computes given two
-  `BigDecimal` operands. `Interpreter` takes one via constructor injection (default `v1()`); the
-  composition root in `toolchain` is where a real swap would happen.
-
-`Interpreter.evaluateBinary` does **not** independently decide whether `+` means numeric addition
-or string concatenation by inspecting runtime values. That decision was already made once, during
-semantic validation, and recorded in the `SemanticModel` passed in — the interpreter just reads
-`semanticModel.typeOf(binary)`. This is deliberate: the type-compatibility rule (`+` also valid for
-strings, all four operators valid for numbers) lives in exactly one place —
-`typechecker.BinaryOperatorRules` — instead of being re-implemented here as a duplicate runtime
-`instanceof` check. If you're tempted to add a runtime type check to decide operator behavior here,
-that logic almost certainly belongs in `BinaryOperatorRules` instead, consulted once during
-validation.
-
-Representative tests: `src/test/java/org/printscript/interpreter/InterpreterV11Test.java`
-(const/if/boolean/readInput/readEnv behavior), `InterpreterRuntimeFailureTest.java` (division by
-zero, unset env vars, malformed `readInput`/`readEnv` input all surfacing as a `DiagnosticException` with a `RUNTIME` diagnostic).
+Tests: `EvalTest` builds programs by calling the algebra directly, as the checker does.

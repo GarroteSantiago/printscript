@@ -1,53 +1,20 @@
 # Formatter Module
 
-The formatter rewrites source using immutable formatter configuration. It is a targeted trivia
-rewrite over the token stream, not a pretty-printer: every token's text is re-emitted byte for
-byte, and only the whitespace a configured rule controls is rewritten.
+The formatter is a token algebra: `FormatTokens10 implements TokenAlg10<FormatToken>` and
+`FormatTokens11 extends FormatTokens10 implements TokenAlg11<FormatToken>`. Each method returns a
+`FormatToken` that carries its kind's spacing rules, the paper's retroactive implementation (§4,
+Fig. 4): the lexer never learns about formatting.
 
-The formatter should preserve comments and untouched whitespace. It should only rewrite trivia controlled by configured formatter rules.
+Two rules decide the whitespace before a token. The token's own rule speaks first (a semicolon's
+"spaces before semicolon"); by default it defers to the previous token's rule for what follows it
+(an operator's "spaces around operators"). An empty result means no opinion, and the original
+trivia is kept. 1.1 refines three kinds: braces get line and indentation rules, and `(` after `if`
+always gets one space.
 
-For example, if a rule controls spacing after `(` but no rule controls spacing before `)`, the formatter should update the first spacing point and leave the second one unchanged.
+`PrintScriptFormatter.formatAll(TokenStream<FormatToken>, config, out)` re-emits every token's text
+byte for byte and tracks statements, block depth and parentheses through the tokens' roles. It
+never builds a tree and never validates, so a program with syntax errors still formats.
 
-Formatter input:
+`FormatterConfig` keeps every rule as an `Optional`: a missing key leaves that whitespace as written.
 
-```text
-SourceInput
-  -> Lexer
-  -> TokenStream with Trivia
-  -> Rewrite Selected Trivia
-  -> Formatted Source
-```
-
-Design rules:
-
-- Depends only on [tokens](../tokens/ARCHITECTURE.md). Its input is a `TokenSource`, its output is
-  text; it never sees a parser or a tree. The little structure its rules need (block nesting depth
-  for indentation, and whether the previous top-level statement was a `println` call) is tracked
-  from the tokens themselves.
-- Formatting never validates. Whether a token sequence is a valid program is the `validate`
-  command's job, so syntactically invalid code still formats (best effort; stray braces never drive
-  the indentation depth below zero). Only a lexical error, raised by the `TokenSource`, stops it.
-
-Configuration should cover:
-
-- spaces before semicolons
-- spaces after semicolons
-- spaces around assignment
-- spaces around operators
-- blank lines after `println` (the `line-breaks-after-println` key)
-- line breaks after statements
-
-Comments and whitespace are syntax trivia, not syntactic sugar.
-
-## Swappable per-version behavior
-
-`SpacingRules` decides how much leading trivia precedes each token, given its `TokenType`, the
-previous token's `TokenType`, and `FormatterConfig`. It is constructor-injected into
-`PrintScriptFormatter` (default `v1()`), selected by the composition root in
-[toolchain](../toolchain/ARCHITECTURE.md), instead of being a hardcoded `switch` over token
-types. A version that adds a new token kind needing its own spacing rule extends `SpacingRules`, not
-`PrintScriptFormatter`'s dispatch logic.
-
-Representative tests: `src/test/java/org/printscript/formatter/PrintScriptFormatterTest.java`
-(v1 spacing/trivia rules), `PrintScriptFormatterV11Test.java` (block indentation and brace
-placement added in v1.1).
+Tests: `PrintScriptFormatterTest`, `PrintScriptFormatterV11Test`.
