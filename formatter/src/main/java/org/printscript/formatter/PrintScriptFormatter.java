@@ -2,58 +2,35 @@ package org.printscript.formatter;
 
 import java.io.IOException;
 import java.util.Optional;
-import org.printscript.tokens.Token;
-import org.printscript.tokens.TokenSource;
-import org.printscript.tokens.TokenType;
+import org.printscript.tokens.TokenStream;
 
 /**
- * Rewrites source from its token stream alone: each token's text is re-emitted byte for byte, and
- * only the leading trivia {@link SpacingRules} has an opinion about is rewritten — comments and
- * untouched whitespace stay exactly as written. This is a targeted trivia rewrite, not a
- * pretty-printer, so it needs neither a parser nor a tree: the little structure it does use (block
- * nesting depth for indentation, and whether the previous top-level statement was a {@code println}
- * call) is tracked from the tokens themselves.
- *
- * <p>Formatting never validates. Its input is any token sequence — whether that sequence is a valid
- * program is for the caller to decide, not for formatting — so syntactically invalid code still
- * formats (best effort: stray braces never drive the indentation depth below zero). Only a lexical
- * error, raised by the {@link TokenSource} itself, stops it.
+ * Re-emits every token's text byte for byte and rewrites only the whitespace before it, and only
+ * where the config has an opinion. It reads tokens built by a formatting token algebra ({@link
+ * FormatTokens10} or {@link FormatTokens11}), so the per-kind spacing decisions live in the algebra
+ * and this class only tracks statements, blocks and parentheses. It never builds a tree and never
+ * validates, which is why a program with syntax errors can still be formatted.
  */
 public final class PrintScriptFormatter {
-  private final SpacingRules spacingRules;
 
-  public PrintScriptFormatter(SpacingRules spacingRules) {
-    this.spacingRules = spacingRules;
-  }
-
-  /**
-   * Pulls every token from {@code tokens} up to and including EOF, writing the formatted source to
-   * {@code out} as it goes — one token at a time, never buffering the whole program.
-   */
-  public void formatAll(TokenSource tokens, FormatterConfigProvider config, Appendable out)
+  public void formatAll(
+      TokenStream<FormatToken> tokens, FormatterConfigProvider config, Appendable out)
       throws IOException {
     Session session = new Session(config);
-    Token token = tokens.next();
-    while (!TokenType.EOF.equals(token.type())) {
+    FormatToken token = tokens.next();
+    while (!token.isEnd()) {
       session.format(token, out);
       token = tokens.next();
     }
     out.append(rewriteTrailingTrivia(session.previous, token, config));
   }
 
-  /**
-   * The per-program formatting state. A top-level statement ends at a {@code ;} at depth 0, or at a
-   * {@code }} back at depth 0 that isn't followed by {@code else} — which can only be known once
-   * the next token arrives, hence {@link #blockMayEndStatement}. A statement is a {@code println}
-   * call when it is exactly {@code println(...)} followed by {@code ;}.
-   */
   private final class Session {
     private static final int NOT_CLOSED = -1;
 
     private final FormatterConfigProvider config;
-    private Token previous;
+    private FormatToken previous;
     private int depth;
-
     private boolean inStatement;
     private boolean blockMayEndStatement;
     private boolean lastStatementWasPrintln;
@@ -68,34 +45,32 @@ public final class PrintScriptFormatter {
       this.config = config;
     }
 
-    void format(Token token, Appendable out) throws IOException {
+    void format(FormatToken token, Appendable out) throws IOException {
       if (blockMayEndStatement) {
         blockMayEndStatement = false;
-        if (!TokenType.ELSE.equals(token.type())) {
+        if (!token.isElseKeyword()) {
           endStatement(false);
         }
       }
       if (!inStatement) {
         startStatement();
       }
-      if (TokenType.RIGHT_BRACE.equals(token.type())) {
+      if (token.closesBlock()) {
         depth = Math.max(0, depth - 1);
       }
-
       write(token, out);
-
-      if (TokenType.LEFT_BRACE.equals(token.type())) {
+      if (token.opensBlock()) {
         depth++;
       }
       trackStatement(token);
       previous = token;
     }
 
-    private void write(Token token, Appendable out) throws IOException {
+    private void write(FormatToken token, Appendable out) throws IOException {
       String leadingTrivia =
           rewriteLeadingTrivia(previous, token, config, currentStatementFollowsPrintln);
       String trivia = leadingTrivia;
-      if (depth > 0 && hasLineBreak(trivia)) {
+      if (depth > 0 && Spacing.hasLineBreak(trivia)) {
         int indentDepth = depth;
         trivia =
             config
@@ -107,28 +82,25 @@ public final class PrintScriptFormatter {
       out.append(token.text());
     }
 
-    private void trackStatement(Token token) {
+    private void trackStatement(FormatToken token) {
       if (statementTokens == 0) {
-        expectingPrintlnParen =
-            TokenType.IDENTIFIER.equals(token.type()) && "println".equals(token.semanticLexeme());
+        expectingPrintlnParen = token.isPrintlnName();
       } else if (expectingPrintlnParen) {
-        startsWithPrintlnCall = TokenType.LEFT_PAREN.equals(token.type());
+        startsWithPrintlnCall = token.opensParen();
         expectingPrintlnParen = false;
       }
       statementTokens++;
-
-      if (TokenType.LEFT_PAREN.equals(token.type())) {
+      if (token.opensParen()) {
         parenDepth++;
-      } else if (TokenType.RIGHT_PAREN.equals(token.type())) {
+      } else if (token.closesParen()) {
         parenDepth = Math.max(0, parenDepth - 1);
         if (parenDepth == 0 && firstCallClosedAt == NOT_CLOSED) {
           firstCallClosedAt = statementTokens;
         }
       }
-
-      if (depth == 0 && TokenType.SEMICOLON.equals(token.type())) {
+      if (depth == 0 && token.isSemicolon()) {
         endStatement(startsWithPrintlnCall && firstCallClosedAt == statementTokens - 1);
-      } else if (depth == 0 && TokenType.RIGHT_BRACE.equals(token.type())) {
+      } else if (depth == 0 && token.closesBlock()) {
         blockMayEndStatement = true;
       }
     }
@@ -155,52 +127,47 @@ public final class PrintScriptFormatter {
   }
 
   private String rewriteLeadingTrivia(
-      Token previous,
-      Token token,
+      FormatToken previous,
+      FormatToken token,
       FormatterConfigProvider config,
       boolean previousStatementIsPrintln) {
     if (previous == null) {
-      return token.leadingTrivia();
+      return token.trivia();
     }
-    if (containsComment(token.leadingTrivia())) {
-      if (TokenType.SEMICOLON.equals(previous.type())) {
+    if (containsComment(token.trivia())) {
+      if (previous.isSemicolon()) {
         return config
             .spacesAfterSemicolon()
-            .map(
-                spaces ->
-                    rewriteWhitespaceBeforeFirstComment(token.leadingTrivia(), " ".repeat(spaces)))
-            .orElse(token.leadingTrivia());
+            .map(spaces -> rewriteWhitespaceBeforeFirstComment(token.trivia(), " ".repeat(spaces)))
+            .orElse(token.trivia());
       }
-      return token.leadingTrivia();
+      return token.trivia();
     }
-    if (previousStatementIsPrintln && TokenType.SEMICOLON.equals(previous.type())) {
+    if (previousStatementIsPrintln && previous.isSemicolon()) {
       Optional<String> blankLines = config.blankLinesAfterPrintln().map(n -> "\n".repeat(n + 1));
       if (blankLines.isPresent()) {
         return blankLines.get();
       }
     }
-    return spacingRules.leadingTriviaFor(token, previous, config).orElse(token.leadingTrivia());
+    return token.ownSpacing(previous, config).orElse(token.trivia());
   }
 
-  private String rewriteTrailingTrivia(Token previous, Token eof, FormatterConfigProvider config) {
-    if (previous == null || containsComment(eof.leadingTrivia())) {
-      return eof.leadingTrivia();
+  private String rewriteTrailingTrivia(
+      FormatToken previous, FormatToken eof, FormatterConfigProvider config) {
+    if (previous == null || containsComment(eof.trivia())) {
+      return eof.trivia();
     }
-    if (TokenType.SEMICOLON.equals(previous.type()) && !hasLineBreak(eof.leadingTrivia())) {
+    if (previous.isSemicolon() && !Spacing.hasLineBreak(eof.trivia())) {
       return config
           .spacesAfterSemicolon()
           .map(spaces -> "\n" + " ".repeat(spaces))
-          .orElse(eof.leadingTrivia());
+          .orElse(eof.trivia());
     }
-    return eof.leadingTrivia();
+    return eof.trivia();
   }
 
   private boolean containsComment(String trivia) {
     return trivia.indexOf('#') >= 0;
-  }
-
-  private boolean hasLineBreak(String trivia) {
-    return trivia.indexOf('\n') >= 0;
   }
 
   private String rewriteWhitespaceBeforeFirstComment(String trivia, String replacement) {

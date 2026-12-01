@@ -15,9 +15,9 @@ import org.printscript.ast.nodes.statements.StatementSyntax;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticCode;
 import org.printscript.diagnostics.DiagnosticException;
-import org.printscript.lexer.KeywordTable;
 import org.printscript.lexer.Lexer;
 import org.printscript.parser.StatementSyntaxReader;
+import org.printscript.tokens.LegacyTokens;
 
 /**
  * The REPL adapter: a second, thin composition root alongside {@code cli}, reading statements from
@@ -65,7 +65,6 @@ public final class Repl {
    * with in-memory streams, not just a real terminal.
    */
   public static void run(Reader input, boolean v11, PrintStream out, PrintStream err) {
-    KeywordTable keywords = v11 ? KeywordTable.v1_1() : KeywordTable.v1();
     BufferedReader lineReader = new BufferedReader(input);
     ReplSession session = new ReplSession(v11, out::println);
     StringBuilder buffer = new StringBuilder();
@@ -81,7 +80,7 @@ public final class Repl {
       boolean continuing = !buffer.isEmpty();
       buffer.append(line).append('\n');
 
-      Parsed parsed = parse(buffer.toString(), keywords);
+      Parsed parsed = parse(buffer.toString(), v11);
       boolean forceEvaluation = continuing && line.isBlank();
       if (parsed.endedTooEarly() && !forceEvaluation) {
         out.print(CONTINUATION_PROMPT);
@@ -124,11 +123,14 @@ public final class Repl {
    * fully buffered, so this never blocks: a syntax error is a normal, bounded parse failure here,
    * not the state {@link Repl}'s class doc describes needing to recover from.
    */
-  private static Parsed parse(String source, KeywordTable keywords) {
+  private static Parsed parse(String source, boolean v11) {
     List<StatementSyntax> statements = new ArrayList<>();
     try {
       StatementSource reader =
-          new StatementSyntaxReader(new Lexer(new StringReader(source), keywords));
+          new StatementSyntaxReader(
+              v11
+                  ? Lexer.v1_1(new StringReader(source), new LegacyTokens())::next
+                  : Lexer.v1_0(new StringReader(source), new LegacyTokens())::next);
       while (reader.hasNext()) {
         statements.add(reader.next());
       }

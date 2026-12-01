@@ -4,21 +4,26 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.printscript.analyzer.AnalyzerConfig;
 import org.printscript.analyzer.NamingStyleRules;
 import org.printscript.analyzer.StaticAnalyzer;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticException;
 import org.printscript.diagnostics.Severity;
+import org.printscript.formatter.FormatToken;
+import org.printscript.formatter.FormatTokens10;
+import org.printscript.formatter.FormatTokens11;
 import org.printscript.formatter.FormatterConfigProvider;
 import org.printscript.formatter.PrintScriptFormatter;
-import org.printscript.formatter.SpacingRules;
 import org.printscript.interpreter.ArithmeticOperators;
 import org.printscript.interpreter.Interpreter;
 import org.printscript.interpreter.RuntimeEnvironment;
-import org.printscript.lexer.KeywordTable;
 import org.printscript.lexer.Lexer;
 import org.printscript.parser.StatementSyntaxReader;
+import org.printscript.tokens.LegacyTokens;
+import org.printscript.tokens.TokenSource;
+import org.printscript.tokens.TokenStream;
 import org.printscript.typechecker.SemanticContext;
 import org.printscript.typechecker.ValidatingStatementSource;
 
@@ -48,11 +53,11 @@ public final class PrintScript {
   private static final String READING_STATEMENTS = "Reading statements";
 
   private record LanguagePipeline(
-      KeywordTable keywords,
+      Function<Reader, TokenSource> tokens,
+      Function<Reader, TokenStream<FormatToken>> formatTokens,
       boolean v11,
       ArithmeticOperators operators,
-      StaticAnalyzer staticAnalyzer,
-      PrintScriptFormatter formatter) {}
+      StaticAnalyzer staticAnalyzer) {}
 
   private LanguagePipeline pipelineFor(LanguageVersion version) {
     return version.accept(
@@ -60,21 +65,21 @@ public final class PrintScript {
           @Override
           public LanguagePipeline visitV1_0() {
             return new LanguagePipeline(
-                KeywordTable.v1(),
+                source -> Lexer.v1_0(source, new LegacyTokens())::next,
+                source -> Lexer.v1_0(source, new FormatTokens10()),
                 false,
                 ArithmeticOperators.v1(),
-                new StaticAnalyzer(NamingStyleRules.v1()),
-                new PrintScriptFormatter(SpacingRules.v1()));
+                new StaticAnalyzer(NamingStyleRules.v1()));
           }
 
           @Override
           public LanguagePipeline visitV1_1() {
             return new LanguagePipeline(
-                KeywordTable.v1_1(),
+                source -> Lexer.v1_1(source, new LegacyTokens())::next,
+                source -> Lexer.v1_1(source, new FormatTokens11()),
                 true,
                 ArithmeticOperators.v1(),
-                new StaticAnalyzer(NamingStyleRules.v1()),
-                new PrintScriptFormatter(SpacingRules.v1_1()));
+                new StaticAnalyzer(NamingStyleRules.v1()));
           }
         });
   }
@@ -99,7 +104,7 @@ public final class PrintScript {
       ProgressReporter progress) {
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(new Lexer(source, pipeline.keywords()));
+      var statements = new StatementSyntaxReader(pipeline.tokens().apply(source));
       var validated =
           new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
       progress.report("Executing statements");
@@ -119,7 +124,7 @@ public final class PrintScript {
     LanguagePipeline pipeline = pipelineFor(version);
     try {
       progress.report("Formatting source");
-      pipeline.formatter().formatAll(new Lexer(source, pipeline.keywords()), config, output);
+      new PrintScriptFormatter().formatAll(pipeline.formatTokens().apply(source), config, output);
       return CommandResult.success(null);
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());
@@ -137,7 +142,7 @@ public final class PrintScript {
     AtomicInteger errorCount = new AtomicInteger();
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(new Lexer(source, pipeline.keywords()));
+      var statements = new StatementSyntaxReader(pipeline.tokens().apply(source));
       var validated =
           new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
       progress.report("Analyzing statements");
@@ -164,7 +169,7 @@ public final class PrintScript {
     LanguagePipeline pipeline = pipelineFor(version);
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(new Lexer(source, pipeline.keywords()));
+      var statements = new StatementSyntaxReader(pipeline.tokens().apply(source));
       var validated =
           new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
       validated.drain();

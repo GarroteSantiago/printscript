@@ -5,9 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.printscript.ast.StatementSource;
 import org.printscript.ast.nodes.statements.StatementSyntax;
-import org.printscript.lexer.KeywordTable;
 import org.printscript.lexer.Lexer;
 import org.printscript.parser.StatementSyntaxReader;
+import org.printscript.tokens.LegacyTokens;
 import org.printscript.tokens.TokenSource;
 
 /**
@@ -21,28 +21,27 @@ public final class TestSources {
   private TestSources() {}
 
   public static TokenSource tokensOf(String source) {
-    return new Lexer(new StringReader(source), KeywordTable.v1());
+    return Lexer.v1_0(new StringReader(source), new LegacyTokens())::next;
   }
 
-  public static TokenSource tokensOf(String source, KeywordTable keywords) {
-    return new Lexer(new StringReader(source), keywords);
+  public static TokenSource tokensOf11(String source) {
+    return Lexer.v1_1(new StringReader(source), new LegacyTokens())::next;
   }
 
   public static StatementSource statementsOf(String source) {
-    return new StatementSyntaxReader(new Lexer(new StringReader(source), KeywordTable.v1()));
+    return new StatementSyntaxReader(tokensOf(source));
   }
 
-  public static StatementSource statementsOf(String source, KeywordTable keywords) {
-    return new StatementSyntaxReader(new Lexer(new StringReader(source), keywords));
+  public static StatementSource statementsOf11(String source) {
+    return new StatementSyntaxReader(tokensOf11(source));
   }
 
-  /** Every statement of {@code source}, parsed with the v1.0 keywords. */
   public static List<StatementSyntax> statementListOf(String source) {
     return drain(statementsOf(source));
   }
 
-  public static List<StatementSyntax> statementListOf(String source, KeywordTable keywords) {
-    return drain(statementsOf(source, keywords));
+  public static List<StatementSyntax> statementListOf11(String source) {
+    return drain(statementsOf11(source));
   }
 
   private static List<StatementSyntax> drain(StatementSource statements) {
