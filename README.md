@@ -16,7 +16,7 @@ and 80% JaCoCo test coverage on every module (see [`justfile`](justfile) and
   wires a requested `LanguageVersion` into a concrete lexer/parser/semantic/interpreter/formatter/
   analyzer pipeline and exposes `execute`/`format`/`analyze`/`validate`. Nearly every other class in
   the core exists to be selected or called from here.
-- **The CLI entry point**: [`cli/App.java`](cli/src/main/java/org/example/cli/App.java) — argument
+- **The CLI entry point**: [`cli/App.java`](cli/src/main/java/org/printscript/cli/App.java) — argument
   parsing and I/O wiring around the same four operations.
 - **The full architecture write-up, with diagrams**: [`docs/architecture.md`](docs/architecture.md).
 
@@ -27,24 +27,27 @@ pointers to the classes and tests worth reading first. Arrows below are the real
 direction; the full graph (and why `lexer`/`parser` don't depend on each other) is in
 [`docs/architecture.md`](docs/architecture.md#module-dependency-graph).
 
+The core is built on object algebras (Oliveira & Cook, ECOOP 2012): every closed set of kinds is
+an algebra interface, each operation is a class implementing it, and each language version is an
+extension of the previous version's interfaces. See [`docs/architecture.md`](docs/architecture.md).
+
 | Module | Responsibility |
 |---|---|
 | [`source`](source/ARCHITECTURE.md) | Source-position/span value types. Zero dependencies. |
 | [`diagnostics`](diagnostics/ARCHITECTURE.md) | Shared vocabulary for reporting problems in user code (`Diagnostic`, `Severity`, `Phase`, and `DiagnosticException`, the one exception every stage throws). |
-| [`tokens`](tokens/ARCHITECTURE.md) | The token-streaming contract (`Token`, `TokenType`, `TokenSource`) shared by `lexer` and `parser` without either depending on the other. |
-| [`lexer`](lexer/ARCHITECTURE.md) | Scans source text into tokens (`Lexer`). |
-| [`types`](types/ARCHITECTURE.md) | The type-system vocabulary (`TypeName`, `TypeAnnotationTable`). Zero dependencies. |
-| [`ast`](ast/ARCHITECTURE.md) | Owns the AST node types and the `StatementSource` port a parser implements. |
-| [`parser`](parser/ARCHITECTURE.md) | Parses tokens into an AST (`StatementSyntaxReader`) — the only production implementation of `StatementSource`. |
-| [`typetable`](typetable/ARCHITECTURE.md) | The result of semantic analysis (`SemanticModel`) and its vocabulary (`BuiltinRegistry`, `VariableSymbol`) — not the checker itself. |
-| [`typechecker`](typechecker/ARCHITECTURE.md) | Type checking, symbol resolution, builtin resolution (`SemanticContext`) — the sole production producer of a `SemanticModel`. |
-| [`interpreter`](interpreter/ARCHITECTURE.md) | Executes validated statements (`Interpreter`), immutable runtime state. |
-| [`formatter`](formatter/ARCHITECTURE.md) | Lossless, trivia-based source rewriting (`PrintScriptFormatter`). |
-| [`analyzer`](analyzer/ARCHITECTURE.md) | Configurable style/policy checks on top of an already-valid program (`StaticAnalyzer`). |
+| [`tokens`](tokens/ARCHITECTURE.md) | The token algebra (`TokenAlg10`, `TokenAlg11`) and the `TokenStream` port. |
+| [`lexer`](lexer/ARCHITECTURE.md) | Scans text and calls the token algebra (`Lexer.v1_0`, `Lexer.v1_1`). |
+| [`syntax`](syntax/ARCHITECTURE.md) | The language as a multi-sorted algebra (`StmtAlg10`, `StmtAlg11`) and the `Combine` combinator. |
+| [`parser`](parser/ARCHITECTURE.md) | Parses tokens by calling the language algebra (`Parser10`, `Parser11`). |
+| [`core`](core/ARCHITECTURE.md) | The typed core algebra (`CoreAlg10`, `CoreAlg11`) the checker produces and the interpreter implements. |
+| [`typechecker`](typechecker/ARCHITECTURE.md) | Type checking as a language algebra that elaborates into the core (`Checker10`, `Checker11`). |
+| [`interpreter`](interpreter/ARCHITECTURE.md) | Evaluation as a core algebra (`Eval10`, `Eval11`), immutable runtime state. |
+| [`formatter`](formatter/ARCHITECTURE.md) | Lossless, trivia-based formatting as a token algebra (`FormatTokens10`, `FormatTokens11`). |
+| [`analyzer`](analyzer/ARCHITECTURE.md) | Style and policy checks as a language algebra (`Analyzer10`, `Analyzer11`). |
 | [`toolchain`](toolchain/ARCHITECTURE.md) | The composition root and public facade (`PrintScript`), CLI-independent. |
-| [`cli`](cli/ARCHITECTURE.md) | The command-line adapter (`App`) — the only module allowed to depend on `toolchain`. |
-| [`repl`](repl/ARCHITECTURE.md) | The interactive read-eval-print-loop adapter (`Repl`) — a second, thin composition root straight over the language core, since it needs per-statement state `toolchain.PrintScript` doesn't expose. |
-| [`testkit`](testkit/ARCHITECTURE.md) | Test-only helper for turning a string into pipeline data (`TestSources`). |
+| [`cli`](cli/ARCHITECTURE.md) | The command-line adapter (`App`). |
+| [`repl`](repl/ARCHITECTURE.md) | The interactive adapter (`Repl`), over `PrintScript.interactive`. |
+| [`testkit`](testkit/ARCHITECTURE.md) | Test algebras (`Show`, `TokenNames`) and fixtures (`TestSources`, `TestConfigs`). |
 
 ## Building, testing, running
 

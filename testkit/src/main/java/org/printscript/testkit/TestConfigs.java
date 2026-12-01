@@ -2,7 +2,7 @@ package org.printscript.testkit;
 
 import java.util.Optional;
 import org.printscript.analyzer.AnalyzerConfig;
-import org.printscript.analyzer.NamingStyle;
+import org.printscript.analyzer.NamingStyles;
 import org.printscript.formatter.FormatterConfig;
 
 /**
@@ -51,6 +51,6 @@ public final class TestConfigs {
 
   /** Every analyzer rule on, with snake_case naming. */
   public static AnalyzerConfig analyzerDefaults() {
-    return new AnalyzerConfig(NamingStyle.SNAKE_CASE, true, true, true);
+    return new AnalyzerConfig(new NamingStyles().snakeCase(), true, true, true);
   }
 }

@@ -1,5 +1,5 @@
 # Display the list of available commands by just typing 'just'
-deafult:
+default:
     @just --list
 
 # --- DEVELOPMENT & EXECUTION ---
@@ -24,15 +24,15 @@ repl version="":
 
 # Usage: Send a file path relative to the repo root to interpret with the cli app
 pisp-interpret file:
-    just run "execute --source=/home/garro/dev/faculty/ingsis/printscript/{{ file }} --version=1.0"
+    just run "execute --source={{justfile_directory()}}/{{ file }} --version=1.0"
 
 # Usage: Send a file path relative to the repo root to analyze with the cli app
 pisp-analyze file config:
-    just run "analyze --version=1.0 --source=/home/garro/dev/faculty/ingsis/printscript/{{ file }} --config=/home/garro/dev/faculty/ingsis/printscript/{{ config }}"
+    just run "analyze --version=1.0 --source={{justfile_directory()}}/{{ file }} --config={{justfile_directory()}}/{{ config }}"
 
 # Usage: Send a file path relative to the repo root to format with the cli app
 pisp-format file:
-    just run "format --version=1.0 --source=/home/garro/dev/faculty/ingsis/printscript/{{ file }}"
+    just run "format --version=1.0 --source={{justfile_directory()}}/{{ file }}"
 
 # Compile main and test sources across every module (warms the Gradle build cache ahead of
 # checkstyle/pmd/test, which each need compiled classes for their own runs)

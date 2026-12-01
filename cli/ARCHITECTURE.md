@@ -6,7 +6,7 @@ The `cli` module is the CLI adapter — the only module allowed to depend on
 
 The CLI should only handle:
 
-- argument parsing (`org.example.cli.App`, built on picocli)
+- argument parsing (`org.printscript.cli.App`, built on picocli)
 - file, stdin, and stdout wiring
 - command selection
 - JSON config loading
@@ -35,4 +35,4 @@ them internally when it constructs the `Interpreter` that actually needs them, s
 nothing below `toolchain` except `diagnostics` (needed to read `CommandResult`'s `Diagnostic`
 values back out for terminal rendering).
 
-Representative test: `src/test/java/org/example/cli/AppTest.java`.
+Representative test: `src/test/java/org/printscript/cli/AppTest.java`.

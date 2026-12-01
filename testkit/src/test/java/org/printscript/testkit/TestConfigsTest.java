@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.printscript.analyzer.AnalyzerConfig;
-import org.printscript.analyzer.NamingStyle;
+import org.printscript.analyzer.NamingStyles;
 
 class TestConfigsTest {
   @Test
@@ -27,7 +27,7 @@ class TestConfigsTest {
   @Test
   public void analyzerDefaultsEnablesEveryRuleWithSnakeCase() {
     assertEquals(
-        new AnalyzerConfig(NamingStyle.SNAKE_CASE, true, true, true),
+        new AnalyzerConfig(new NamingStyles().snakeCase(), true, true, true),
         TestConfigs.analyzerDefaults(),
         "expected every analyzer rule on, with snake_case naming");
   }

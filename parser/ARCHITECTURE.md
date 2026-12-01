@@ -1,38 +1,22 @@
 # Parser Module
 
-The parser module is the sole production implementation of `ast.StatementSource`. It owns
-turning a token stream into the AST that [ast](../ast/ARCHITECTURE.md) defines — nothing
-else in this repo builds a tree.
+`Parser10<T, E, S>` and `Parser11<T, E, S>` are recursive-descent parsers and the producers of the
+language algebra: they call `syntax.StmtAlg10`/`StmtAlg11` methods instead of building a tree, so
+one parse can type-check, analyze, print, or build anything an algebra describes (§3).
 
-Responsibilities:
+- `Parser10.v1_0(lexer, StmtAlg10)` and `Parser11.v1_1(lexer, StmtAlg11)`. `Parser11` extends
+  `Parser10` and overrides `statement()`, `typeAnnotation()` and `primary()` for the 1.1 grammar.
+- The parser reads tokens built by its own token algebra (`Terminals10`, `Terminals11`) into
+  `Terminal` values. The `lexer` argument is a function the composition root supplies, from that
+  token algebra to a token stream, so this module doesn't depend on `lexer`.
+- Carriers are opaque, so the parser tracks spans itself and passes each construct its span.
 
-- `StatementSyntaxReader` — a recursive-descent parser with one-token lookahead, pulling from a
-  `tokens.TokenSource` (never a concrete `Lexer` itself, so it works against any token producer)
-Split out from `ast` on purpose. `interpreter` and `analyzer` both walk the AST
-`ast` defines, but none of them parse — they receive an already-built tree from `toolchain`'s
-composition root, one statement at a time (`formatter` needs no tree at all). Before this split,
-those modules pulled in the
-parser transitively through `ast` (then still named `syntax`) even though they never referenced
-it. Depending on `parser` at
-all is now a signal that a consumer builds trees, not just walks them; today that's only
-`toolchain` (the composition root) and [testkit](../testkit/ARCHITECTURE.md) (test fixtures).
+One statement per `next()`, one token of lookahead, two precedence levels (`* /` above `+ -`),
+left-associative, calls with zero or one argument. No error recovery: the first error throws a
+SYNTAX `DiagnosticException`, with `UNEXPECTED_END_OF_INPUT` when it happened at the end, which is
+how the REPL knows to ask for more input.
 
-```text
-TokenSource (Lexer)
-  -> StatementSyntaxReader (implements StatementSource)
-  -> Statement, pulled one at a time
-```
+Matching grammar terminals by equality is what a parser does (the paper's `parseExp` compares
+strings, §3); every decision about meaning belongs to the algebra.
 
-There is no whole-program API: `toolchain.PrintScript` and the REPL validate and process each
-statement as it's parsed, interleaved with execution/formatting/analysis, so a later statement is
-never even parsed once an earlier one has failed. Tests that want every statement at once use
-`testkit.TestSources#statementListOf`, which drains this same streaming parser.
-
-There is no error recovery: the first malformed construct throws a `diagnostics.DiagnosticException` and
-parsing stops. An error raised at the EOF token (the input ended mid-construct) carries
-`DiagnosticCode.UNEXPECTED_END_OF_INPUT`, which is how the REPL tells "needs another line" from
-"is wrong". If recovery is needed later, semicolon should be the main synchronization point.
-
-Representative tests: `ParserTest.java` (v1 grammar), `ParserV11Test.java`
-(`const`/`if`/`else`/boolean literals added in v1.1), `ParserDeclarationTest.java` (variable
-declaration edge cases) and `StatementSyntaxReaderTest.java`.
+Tests: `ParserTest`, written against `testkit.Show`.

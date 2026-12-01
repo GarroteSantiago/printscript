@@ -8,10 +8,10 @@
     errorprone + bestpractices, with a few rules excluded because they conflict with this
     codebase's actual design rather than flagging a real defect:
 
-    - SwitchStmtsShouldHaveDefault: this codebase relies on switch over sealed interfaces
-      (StatementSyntax, ExpressionSyntax, RuntimeValue) being exhaustively checked by the
-      compiler. Adding a default case would silently swallow a future unhandled case instead of
-      failing the build.
+    - SwitchStmtsShouldHaveDefault: kinds of syntax are object algebras, so the compiler checks
+      them through interface methods and no switch statement is left in main code. The rule stays
+      excluded so a future switch over a closed set can rely on the compiler's exhaustiveness
+      check instead of a default branch that would hide a missing case.
     - SystemPrintln: the cli module's entire job is writing to stdout/stderr.
     - AvoidFieldNameMatchingMethodName: fields that share a name with their own accessor method
       (the record-style convention used throughout this codebase) are not accidental shadowing.

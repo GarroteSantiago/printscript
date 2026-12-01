@@ -1,68 +1,20 @@
 package org.printscript.interpreter;
 
 import java.math.BigDecimal;
-import org.printscript.types.TypeName;
 
 /**
- * A runtime value produced by evaluating an expression: {@link NumberValue} (arbitrary-precision
- * {@link BigDecimal}, avoiding floating-point surprises), {@link StringValue}, {@link
- * BooleanValue}, or {@link UnitValue} — the "no meaningful value" result of a statement like {@code
- * println}, analogous to Kotlin's {@code Unit} (hence {@link UnitValue#type()} returning {@code
- * null} rather than a real {@link TypeName}). Consumers dispatch through {@link #accept}/ {@link
- * RuntimeValueVisitor} rather than {@code instanceof}.
+ * The concrete value representation PrintScript ships, built only by {@link RuntimeValues}. Each
+ * kind answers for its own type; asking a string for a number is a type-checker bug, which the
+ * paper's single value interface (§7.4) leaves unreachable in the same way.
  */
-public interface RuntimeValue {
-  TypeName type();
-
-  <R> R accept(RuntimeValueVisitor<R> visitor);
-
-  record NumberValue(BigDecimal value) implements RuntimeValue {
-    @Override
-    public TypeName type() {
-      return TypeName.NUMBER;
-    }
-
-    @Override
-    public <R> R accept(RuntimeValueVisitor<R> visitor) {
-      return visitor.visitNumber(this);
-    }
+public interface RuntimeValue extends Value11 {
+  @Override
+  default BigDecimal number() {
+    throw new IllegalStateException("not a number: " + show());
   }
 
-  record StringValue(String value) implements RuntimeValue {
-    @Override
-    public TypeName type() {
-      return TypeName.STRING;
-    }
-
-    @Override
-    public <R> R accept(RuntimeValueVisitor<R> visitor) {
-      return visitor.visitString(this);
-    }
-  }
-
-  record BooleanValue(boolean value) implements RuntimeValue {
-    @Override
-    public TypeName type() {
-      return TypeName.BOOLEAN;
-    }
-
-    @Override
-    public <R> R accept(RuntimeValueVisitor<R> visitor) {
-      return visitor.visitBoolean(this);
-    }
-  }
-
-  record UnitValue() implements RuntimeValue {
-    public static final UnitValue INSTANCE = new UnitValue();
-
-    @Override
-    public TypeName type() {
-      return null;
-    }
-
-    @Override
-    public <R> R accept(RuntimeValueVisitor<R> visitor) {
-      return visitor.visitUnit(this);
-    }
+  @Override
+  default boolean bool() {
+    throw new IllegalStateException("not a boolean: " + show());
   }
 }

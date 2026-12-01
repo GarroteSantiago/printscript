@@ -5,7 +5,12 @@ and `interpreter/Interpreter.java`. Design tradeoffs that were discussed and
 kept as-is (e.g. single AST/CST tree, version dispatch in the composition
 root) are not listed here — only items with a clear fix.
 
-## 1. Duplicated pipeline wiring in `PrintScript.java`
+> **Historical record.** This review predates PR #2 and the object-algebra rewrite. PR #2 split the old `application` module
+> into `toolchain`, `syntax` into `ast`/`parser`, and `semantics` into `typetable`/`typechecker`,
+> and replaced `SyntaxException`/`SemanticException`/`RuntimeFailure` with `DiagnosticException`.
+> File paths and type names below are the ones from that time. All four findings are now fixed.
+
+## 1. Duplicated pipeline wiring in `PrintScript.java` — FIXED
 
 `new StatementSyntaxReader(new Lexer(source, pipeline.keywords()))` is
 repeated verbatim in `execute`, `format`, `analyze`, and `validate`
@@ -23,7 +28,11 @@ private StatementSource statementsFor(Reader source, LanguagePipeline pipeline) 
 and call it from all four call sites. Keep it private/local to `PrintScript`
 — no other module needs it yet.
 
-## 2. Unwrapped `UnsupportedOperationException` breaks the `CommandResult` contract
+**Fix, applied**: the object-algebra rewrite builds each language version's whole pipeline once,
+in `PrintScript`'s private `Language` objects (lexer → parser → checker → evaluator, or the
+formatter's token algebra), so no command repeats the wiring.
+
+## 2. Unwrapped `UnsupportedOperationException` breaks the `CommandResult` contract — FIXED
 
 `Interpreter`'s 2-arg constructor (`Interpreter(OutputPort, ArithmeticOperators)`,
 used by `PrintScript.execute(Reader, LanguageVersion, ProgressReporter)` and the
@@ -76,6 +85,11 @@ Note `RuntimeFailure`'s diagnostic normally carries the call-site
 (`Interpreter.java:174-178`) should catch `UnsupportedOperationException`
 locally and rethrow as `RuntimeFailure` with the expression's span, rather
 than changing `unsupportedInput()`/`unsupportedEnvironment()` themselves.
+
+**Fix, applied**: `interpreter`'s `Eval11.readInput` and `Eval11.readEnv` catch the port's
+`UnsupportedOperationException` and rethrow it as a RUNTIME `Diagnostic` carrying the call's span,
+so it reaches `PrintScript` as a `DiagnosticException` and becomes `CommandResult.failure` like
+every other runtime error.
 
 ## 3. Module name typo: `org.prinstscript.application` — FIXED
 

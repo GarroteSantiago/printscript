@@ -4,79 +4,161 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.printscript.analyzer.Analysis;
+import org.printscript.analyzer.Analyzer10;
+import org.printscript.analyzer.Analyzer11;
 import org.printscript.analyzer.AnalyzerConfig;
-import org.printscript.analyzer.NamingStyleRules;
-import org.printscript.analyzer.StaticAnalyzer;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticException;
 import org.printscript.diagnostics.Severity;
+import org.printscript.formatter.FormatToken;
+import org.printscript.formatter.FormatTokens10;
+import org.printscript.formatter.FormatTokens11;
 import org.printscript.formatter.FormatterConfigProvider;
 import org.printscript.formatter.PrintScriptFormatter;
-import org.printscript.formatter.SpacingRules;
-import org.printscript.interpreter.ArithmeticOperators;
+import org.printscript.interpreter.Environment;
+import org.printscript.interpreter.EnvironmentPort;
+import org.printscript.interpreter.Eval10;
+import org.printscript.interpreter.Eval11;
+import org.printscript.interpreter.Executor;
+import org.printscript.interpreter.InputPort;
 import org.printscript.interpreter.Interpreter;
+import org.printscript.interpreter.OutputPort;
 import org.printscript.interpreter.RuntimeEnvironment;
-import org.printscript.lexer.KeywordTable;
+import org.printscript.interpreter.RuntimeValue;
 import org.printscript.lexer.Lexer;
-import org.printscript.parser.StatementSyntaxReader;
-import org.printscript.typechecker.SemanticContext;
-import org.printscript.typechecker.ValidatingStatementSource;
+import org.printscript.parser.Parser10;
+import org.printscript.parser.Parser11;
+import org.printscript.syntax.Combine10;
+import org.printscript.syntax.Combine11;
+import org.printscript.syntax.Pair;
+import org.printscript.syntax.StatementStream;
+import org.printscript.tokens.TokenStream;
+import org.printscript.typechecker.CheckableStatement;
+import org.printscript.typechecker.CheckableStatement.Elaborated;
+import org.printscript.typechecker.CheckedStatements;
+import org.printscript.typechecker.Checker10;
+import org.printscript.typechecker.Checker11;
+import org.printscript.typechecker.Scope;
 
 /**
  * The use-case facade and composition root for PrintScript: {@link #execute}, {@link #format},
- * {@link #analyze}, and {@link #validate} are the only operations any interaction layer (currently
- * the {@code cli} module) needs. Every method returns a {@link CommandResult} and never lets a
- * {@link DiagnosticException} escape — whichever stage throws it (syntax, semantic, or runtime),
- * it's caught here and converted to a failed {@code CommandResult} carrying its {@link
- * Diagnostic}s.
+ * {@link #analyze} and {@link #validate}. Every method returns a {@link CommandResult} and never
+ * lets a {@link DiagnosticException} escape.
  *
- * <p>This is the one place (besides {@code testkit}, for tests) allowed to construct a concrete
- * {@code lexer.Lexer}, wire it into a {@code parser.StatementSyntaxReader}, and wrap that into a
- * {@link ValidatingStatementSource} — every stage downstream of that depends only on the {@code
- * TokenSource}/{@code StatementSource}/{@code typetable.ValidatedStatementSource} ports, and
- * consumes/folds the resulting stream itself ({@code Interpreter#executeAll}, {@code
- * StaticAnalyzer#analyzeAll}) rather than being driven statement-by-statement from here. {@code
- * format} skips the parser entirely: {@code PrintScriptFormatter#formatAll} consumes the {@code
- * Lexer}'s token stream directly, since formatting rewrites trivia and never validates. {@link
- * #pipelineFor} is where every per-version strategy this class itself constructs ({@link
- * KeywordTable}, {@link ArithmeticOperators}, {@link NamingStyleRules}, {@code SpacingRules}) gets
- * selected for a requested {@link LanguageVersion}; {@code typetable.BuiltinRegistry}/{@code
- * types.TypeAnnotationTable} selection lives behind {@link SemanticContext#forVersion} instead,
- * since this class never otherwise touches that vocabulary.
+ * <p>Each stage is an object algebra or the producer of one (Oliveira &amp; Cook, ECOOP 2012), and
+ * this is the one place that connects them. The language version picks which algebras: a 1.1
+ * program is lexed into a {@code TokenAlg11}, parsed into a {@code StmtAlg11}, checked by a {@code
+ * Checker11} that elaborates into a {@code CoreAlg11}, and run by {@code Eval11}. The types make a
+ * mismatched pipeline (a 1.1 parser feeding a 1.0 checker) impossible to write.
  */
 public final class PrintScript {
   private static final String READING_STATEMENTS = "Reading statements";
 
-  private record LanguagePipeline(
-      KeywordTable keywords,
-      boolean v11,
-      ArithmeticOperators operators,
-      StaticAnalyzer staticAnalyzer,
-      PrintScriptFormatter formatter) {}
+  /** One language version's pipelines, built from that version's algebras. */
+  private interface Language {
+    TokenStream<FormatToken> formatTokens(Reader source);
 
-  private LanguagePipeline pipelineFor(LanguageVersion version) {
+    StatementStream<Executor<RuntimeValue>> program(
+        Reader source, OutputPort output, InputPort input, EnvironmentPort env);
+
+    /** Statements to check and run one by one, for an interactive session. */
+    StatementStream<CheckableStatement<Executor<RuntimeValue>>> interactive(
+        Reader source, OutputPort output);
+
+    /** Each statement checked and analyzed from one parse (paper §7.3, {@code Combine}). */
+    StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> analysis(
+        Reader source);
+  }
+
+  private static final Language V1_0 =
+      new Language() {
+        @Override
+        public TokenStream<FormatToken> formatTokens(Reader source) {
+          return Lexer.v1_0(source, new FormatTokens10());
+        }
+
+        @Override
+        public StatementStream<Executor<RuntimeValue>> program(
+            Reader source, OutputPort output, InputPort input, EnvironmentPort env) {
+          return new CheckedStatements<>(
+              Parser10.v1_0(
+                  alg -> Lexer.v1_0(source, alg), new Checker10<>(Eval10.standard(output))),
+              Scope.empty());
+        }
+
+        @Override
+        public StatementStream<CheckableStatement<Executor<RuntimeValue>>> interactive(
+            Reader source, OutputPort output) {
+          return Parser10.v1_0(
+              alg -> Lexer.v1_0(source, alg), new Checker10<>(Eval10.standard(output)));
+        }
+
+        @Override
+        public StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> analysis(
+            Reader source) {
+          return Parser10.v1_0(
+              alg -> Lexer.v1_0(source, alg),
+              new Combine10<>(new Checker10<>(Eval10.standard(text -> {})), new Analyzer10()));
+        }
+      };
+
+  private static final Language V1_1 =
+      new Language() {
+        @Override
+        public TokenStream<FormatToken> formatTokens(Reader source) {
+          return Lexer.v1_1(source, new FormatTokens11());
+        }
+
+        @Override
+        public StatementStream<Executor<RuntimeValue>> program(
+            Reader source, OutputPort output, InputPort input, EnvironmentPort env) {
+          return new CheckedStatements<>(
+              Parser11.v1_1(
+                  alg -> Lexer.v1_1(source, alg),
+                  new Checker11<>(Eval11.standard(output, input, env))),
+              Scope.empty());
+        }
+
+        @Override
+        public StatementStream<CheckableStatement<Executor<RuntimeValue>>> interactive(
+            Reader source, OutputPort output) {
+          return Parser11.v1_1(
+              alg -> Lexer.v1_1(source, alg), new Checker11<>(Eval11.standard(output)));
+        }
+
+        @Override
+        public StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> analysis(
+            Reader source) {
+          return Parser11.v1_1(
+              alg -> Lexer.v1_1(source, alg),
+              new Combine11<>(new Checker11<>(Eval11.standard(text -> {})), new Analyzer11()));
+        }
+      };
+
+  private static Language languageFor(LanguageVersion version) {
     return version.accept(
         new LanguageVersionVisitor<>() {
           @Override
-          public LanguagePipeline visitV1_0() {
-            return new LanguagePipeline(
-                KeywordTable.v1(),
-                false,
-                ArithmeticOperators.v1(),
-                new StaticAnalyzer(NamingStyleRules.v1()),
-                new PrintScriptFormatter(SpacingRules.v1()));
+          public Language visitV1_0() {
+            return V1_0;
           }
 
           @Override
-          public LanguagePipeline visitV1_1() {
-            return new LanguagePipeline(
-                KeywordTable.v1_1(),
-                true,
-                ArithmeticOperators.v1(),
-                new StaticAnalyzer(NamingStyleRules.v1()),
-                new PrintScriptFormatter(SpacingRules.v1_1()));
+          public Language visitV1_1() {
+            return V1_1;
           }
         });
+  }
+
+  /**
+   * A session that checks and runs a program typed in piece by piece, keeping its state between
+   * submissions. {@code readInput} and {@code readEnv} are not available in it.
+   */
+  public InteractiveSession interactive(LanguageVersion version, Consumer<String> output) {
+    Language language = languageFor(version);
+    return new InteractiveSession(
+        source -> language.interactive(new java.io.StringReader(source), output::accept));
   }
 
   public CommandResult<RuntimeEnvironment> execute(
@@ -86,24 +168,13 @@ public final class PrintScript {
       InputSource input,
       EnvironmentSource env,
       ProgressReporter progress) {
-    LanguagePipeline pipeline = pipelineFor(version);
-    Interpreter interpreter =
-        new Interpreter(output::accept, pipeline.operators(), input::readLine, env::get);
-    return execute(source, pipeline, interpreter, progress);
-  }
-
-  private CommandResult<RuntimeEnvironment> execute(
-      Reader source,
-      LanguagePipeline pipeline,
-      Interpreter interpreter,
-      ProgressReporter progress) {
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(new Lexer(source, pipeline.keywords()));
-      var validated =
-          new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
+      StatementStream<Executor<RuntimeValue>> program =
+          languageFor(version).program(source, output::accept, input::readLine, env::get);
       progress.report("Executing statements");
-      return CommandResult.success(interpreter.executeAll(validated, RuntimeEnvironment.empty()));
+      return CommandResult.success(
+          RuntimeEnvironment.of(Interpreter.executeAll(program, Environment.empty())));
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());
     }
@@ -116,10 +187,10 @@ public final class PrintScript {
       Appendable output,
       ProgressReporter progress)
       throws IOException {
-    LanguagePipeline pipeline = pipelineFor(version);
     try {
       progress.report("Formatting source");
-      pipeline.formatter().formatAll(new Lexer(source, pipeline.keywords()), config, output);
+      new PrintScriptFormatter()
+          .formatAll(languageFor(version).formatTokens(source), config, output);
       return CommandResult.success(null);
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());
@@ -132,27 +203,28 @@ public final class PrintScript {
       AnalyzerConfig config,
       Consumer<Diagnostic> diagnosticSink,
       ProgressReporter progress) {
-    LanguagePipeline pipeline = pipelineFor(version);
     AtomicInteger diagnosticCount = new AtomicInteger();
     AtomicInteger errorCount = new AtomicInteger();
+    Consumer<Diagnostic> counted =
+        diagnostic -> {
+          diagnosticSink.accept(diagnostic);
+          diagnosticCount.incrementAndGet();
+          if (diagnostic.severity() == Severity.ERROR) {
+            errorCount.incrementAndGet();
+          }
+        };
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(new Lexer(source, pipeline.keywords()));
-      var validated =
-          new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
+      StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> statements =
+          languageFor(version).analysis(source);
       progress.report("Analyzing statements");
-      pipeline
-          .staticAnalyzer()
-          .analyzeAll(
-              validated,
-              config,
-              diagnostic -> {
-                diagnosticSink.accept(diagnostic);
-                diagnosticCount.incrementAndGet();
-                if (diagnostic.severity() == Severity.ERROR) {
-                  errorCount.incrementAndGet();
-                }
-              });
+      Scope scope = Scope.empty();
+      while (statements.hasNext()) {
+        Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis> statement = statements.next();
+        Elaborated<Executor<RuntimeValue>> checked = statement.first().check(scope);
+        scope = checked.scope();
+        statement.second().report(config, counted);
+      }
       return CommandResult.success(new AnalysisResult(diagnosticCount.get(), errorCount.get()));
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());
@@ -161,13 +233,14 @@ public final class PrintScript {
 
   public CommandResult<Void> validate(
       Reader source, LanguageVersion version, ProgressReporter progress) {
-    LanguagePipeline pipeline = pipelineFor(version);
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(new Lexer(source, pipeline.keywords()));
-      var validated =
-          new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
-      validated.drain();
+      StatementStream<Executor<RuntimeValue>> program =
+          languageFor(version)
+              .program(source, text -> {}, prompt -> "", name -> java.util.Optional.empty());
+      while (program.hasNext()) {
+        program.next();
+      }
       return CommandResult.success(null);
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());

@@ -9,7 +9,7 @@ plugins {
 
 application {
     // Define the main class for the application.
-    mainClass = 'org.example.cli.App'
+    mainClass = 'org.printscript.cli.App'
 }
 
 tasks.named('run', JavaExec) {

@@ -2,68 +2,117 @@ package org.printscript.lexer;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticException;
 import org.printscript.diagnostics.Phase;
 import org.printscript.source.SourcePosition;
 import org.printscript.source.SourceSpan;
-import org.printscript.tokens.Token;
-import org.printscript.tokens.TokenSource;
-import org.printscript.tokens.TokenType;
+import org.printscript.tokens.Lexeme;
+import org.printscript.tokens.TokenAlg10;
+import org.printscript.tokens.TokenAlg11;
+import org.printscript.tokens.TokenStream;
 
 /**
- * Character-level scanner: the sole production implementation of {@link TokenSource}. Scans lazily,
- * one {@link #next()} call at a time, over a {@link Reader} — never materializes the whole token
- * stream up front. Fails fast with a {@link DiagnosticException} on the first unrecognized
- * character or unterminated string/number rather than attempting recovery. Which lexemes count as
- * keywords is not hardcoded here; it is delegated to the constructor-injected {@link KeywordTable}
- * (default {@link KeywordTable#v1()}), so a new language version's keyword set never requires a
- * change to this scanning logic.
+ * Character-level scanner and the producer of the token algebra: instead of building token objects
+ * it calls one {@link TokenAlg10} method per token, so the caller decides what a token becomes
+ * (paper §3, "the object construction process may also be parameterized by the factory itself").
+ *
+ * <p>The language version is the algebra's type. {@link #v1_0} accepts any {@link TokenAlg10} and
+ * knows only the 1.0 keywords; {@link #v1_1} demands a {@link TokenAlg11} and adds the 1.1 ones. A
+ * keyword that maps to a method the algebra doesn't have can't be written down.
+ *
+ * <p>Scans lazily from a {@link Reader}, one token per {@link #next()}, and fails fast with a
+ * SYNTAX {@link DiagnosticException} on the first character it can't start a token with.
  */
-public final class Lexer implements TokenSource {
+public final class Lexer<T> implements TokenStream<T> {
   private static final char NEWLINE = '\n';
   private static final char COMMENT_MARKER = '#';
 
   private final Reader reader;
-  private final KeywordTable keywords;
-  private final PunctuationTable punctuation = PunctuationTable.v1();
+  private final TokenAlg10<T> alg;
+  private final Map<String, Function<Lexeme, T>> keywords;
+  private final Map<Character, Function<Lexeme, T>> punctuation;
   private int currentChar;
-  private boolean eofTokenEmitted;
   private int row = 1;
   private int column = 1;
   private int offset;
   private SourcePosition lastConsumed = new SourcePosition(1, 1, 0);
 
-  public Lexer(Reader reader, KeywordTable keywords) {
+  private Lexer(Reader reader, TokenAlg10<T> alg, Map<String, Function<Lexeme, T>> keywords) {
     this.reader = reader;
-    this.keywords = keywords;
+    this.alg = alg;
+    this.keywords = Map.copyOf(keywords);
+    this.punctuation = punctuationOf(alg);
     this.currentChar = readRaw();
   }
 
+  /** A PrintScript 1.0 lexer feeding {@code alg}. */
+  public static <T> Lexer<T> v1_0(Reader reader, TokenAlg10<T> alg) {
+    return new Lexer<>(reader, alg, keywords10(alg));
+  }
+
+  /** A PrintScript 1.1 lexer feeding {@code alg}: the 1.0 words plus const, if, else, boolean. */
+  public static <T> Lexer<T> v1_1(Reader reader, TokenAlg11<T> alg) {
+    Map<String, Function<Lexeme, T>> keywords = keywords10(alg);
+    keywords.put("const", alg::constKeyword);
+    keywords.put("if", alg::ifKeyword);
+    keywords.put("else", alg::elseKeyword);
+    keywords.put("boolean", alg::booleanType);
+    keywords.put("true", alg::booleanLiteral);
+    keywords.put("false", alg::booleanLiteral);
+    keywords.put("readInput", alg::readInputName);
+    keywords.put("readEnv", alg::readEnvName);
+    return new Lexer<>(reader, alg, keywords);
+  }
+
+  private static <T> Map<String, Function<Lexeme, T>> keywords10(TokenAlg10<T> alg) {
+    Map<String, Function<Lexeme, T>> keywords = new HashMap<>();
+    keywords.put("let", alg::letKeyword);
+    keywords.put("number", alg::numberType);
+    keywords.put("string", alg::stringType);
+    keywords.put("println", alg::printlnName);
+    return keywords;
+  }
+
+  private static <T> Map<Character, Function<Lexeme, T>> punctuationOf(TokenAlg10<T> alg) {
+    return Map.ofEntries(
+        Map.entry(':', alg::colon),
+        Map.entry(';', alg::semicolon),
+        Map.entry('=', alg::equal),
+        Map.entry('+', alg::plus),
+        Map.entry('-', alg::minus),
+        Map.entry('*', alg::star),
+        Map.entry('/', alg::slash),
+        Map.entry('(', alg::leftParen),
+        Map.entry(')', alg::rightParen),
+        Map.entry('{', alg::leftBrace),
+        Map.entry('}', alg::rightBrace));
+  }
+
   @Override
-  public Token next() {
-    String leadingTrivia = consumeTrivia();
+  public T next() {
+    String trivia = consumeTrivia();
     if (isAtEnd()) {
-      if (eofTokenEmitted) return eof(leadingTrivia);
-      eofTokenEmitted = true;
-      return eof(leadingTrivia);
+      return alg.eof(new Lexeme("", "", trivia, SourceSpan.at(position())));
     }
     SourcePosition start = position();
     char c = advance();
     if (c == '\'' || c == '"') {
-      return string(c, leadingTrivia, start);
+      return string(c, trivia, start);
     }
-    Optional<Punctuation> symbol = Punctuation.lookup(c);
-    if (symbol.isPresent()) {
+    Function<Lexeme, T> symbol = punctuation.get(c);
+    if (symbol != null) {
       String text = String.valueOf(c);
-      return token(punctuation.classify(symbol.get()), text, text, leadingTrivia, start);
+      return symbol.apply(lexeme(text, text, trivia, start));
     }
     if (Character.isDigit(c)) {
-      return number(c, leadingTrivia, start);
+      return number(c, trivia, start);
     }
     if (isIdentifierStart(c)) {
-      return identifier(c, leadingTrivia, start);
+      return word(c, trivia, start);
     }
     throw syntaxError("Unexpected character '" + c + "'", start);
   }
@@ -72,9 +121,7 @@ public final class Lexer implements TokenSource {
     StringBuilder trivia = new StringBuilder();
     while (!isAtEnd()) {
       char c = peek();
-      if (c == ' ' || c == '\r' || c == '\t') {
-        trivia.append(advance());
-      } else if (c == NEWLINE) {
+      if (c == ' ' || c == '\r' || c == '\t' || c == NEWLINE) {
         trivia.append(advance());
       } else if (c == COMMENT_MARKER) {
         while (!isAtEnd() && peek() != NEWLINE) {
@@ -87,7 +134,7 @@ public final class Lexer implements TokenSource {
     return trivia.toString();
   }
 
-  private Token string(char quote, String leadingTrivia, SourcePosition start) {
+  private T string(char quote, String trivia, SourcePosition start) {
     StringBuilder text = new StringBuilder().append(quote);
     StringBuilder value = new StringBuilder();
     while (!isAtEnd() && peek() != quote) {
@@ -99,10 +146,10 @@ public final class Lexer implements TokenSource {
       throw syntaxError("Unterminated string literal", start);
     }
     text.append(advance());
-    return token(TokenType.STRING, value.toString(), text.toString(), leadingTrivia, start);
+    return alg.stringLiteral(lexeme(text.toString(), value.toString(), trivia, start));
   }
 
-  private Token number(char first, String leadingTrivia, SourcePosition start) {
+  private T number(char first, String trivia, SourcePosition start) {
     StringBuilder text = new StringBuilder().append(first);
     while (!isAtEnd() && Character.isDigit(peek())) {
       text.append(advance());
@@ -116,31 +163,21 @@ public final class Lexer implements TokenSource {
         text.append(advance());
       }
     }
-    return token(TokenType.NUMBER, text.toString(), text.toString(), leadingTrivia, start);
+    return alg.numberLiteral(lexeme(text.toString(), text.toString(), trivia, start));
   }
 
-  private Token identifier(char first, String leadingTrivia, SourcePosition start) {
+  private T word(char first, String trivia, SourcePosition start) {
     StringBuilder text = new StringBuilder().append(first);
     while (!isAtEnd() && isIdentifierPart(peek())) {
       text.append(advance());
     }
-    String lexeme = text.toString();
-    TokenType type = keywords.find(lexeme).orElse(TokenType.IDENTIFIER);
-    return token(type, lexeme, lexeme, leadingTrivia, start);
+    String word = text.toString();
+    Lexeme lexeme = lexeme(word, word, trivia, start);
+    return keywords.getOrDefault(word, alg::identifier).apply(lexeme);
   }
 
-  private Token eof(String leadingTrivia) {
-    return new Token(TokenType.EOF, "", "", leadingTrivia, SourceSpan.at(position()));
-  }
-
-  private Token token(
-      TokenType type,
-      String semanticLexeme,
-      String text,
-      String leadingTrivia,
-      SourcePosition start) {
-    return new Token(
-        type, semanticLexeme, text, leadingTrivia, new SourceSpan(start, lastConsumed));
+  private Lexeme lexeme(String text, String value, String trivia, SourcePosition start) {
+    return new Lexeme(text, value, trivia, new SourceSpan(start, lastConsumed));
   }
 
   private char peek() {

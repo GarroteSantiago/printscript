@@ -1,33 +1,19 @@
 # Lexer Module
 
-The lexer module turns raw source text into tokens. It is the scanning implementation — the token
-contract it produces lives one level below it, in [tokens](../tokens/ARCHITECTURE.md).
+`Lexer<T>` is the producer of the token algebra: it scans characters and calls one `TokenAlg10`
+method per token instead of building token objects (§3, "the object construction process may also
+be parameterized by the factory itself").
 
-Responsibilities:
+- `Lexer.v1_0(reader, TokenAlg10<T>)` knows the 1.0 words (`let`, `number`, `string`).
+- `Lexer.v1_1(reader, TokenAlg11<T>)` adds `const`, `if`, `else`, `boolean`, `true`, `false`.
 
-- `Lexer` — character-level scanning, implementing `tokens.TokenSource`.
+The version is the type of the algebra it accepts: a keyword is a reference to an algebra method,
+so a 1.0 lexer can't produce a 1.1 kind. Keyword and punctuation lookup are tables from text to
+algebra methods, which is the right tool when the input is text.
 
-Design rules:
+Scans lazily from a `Reader`, one token per `next()`. Whitespace and `#` comments become the next
+token's trivia; the end of input carries the trailing trivia and repeats if pulled again. The
+first character that can't start a token throws a SYNTAX `DiagnosticException`; there is no
+recovery.
 
-- Depend only on `tokens` (`requires transitive`, since `Lexer implements TokenSource` is part of
-  this module's public API). Never depend on `parser` — `parser` depends on `tokens`, the same as
-  this module does, and the two must not depend on each other.
-- Consumers (the composition root in [toolchain](../toolchain/ARCHITECTURE.md), or
-  [testkit](../testkit/ARCHITECTURE.md) for tests) construct a concrete `Lexer` and hand it to
-  anything that wants a `TokenSource`. Nothing should reach for the `Lexer` class by name except at
-  that wiring boundary — everywhere else should type against `TokenSource`.
-- No parser recovery: fail fast with a `diagnostics.DiagnosticException` on the first invalid character or
-  unterminated literal rather than trying to resynchronize.
-- Comments and whitespace are trivia, not syntactic sugar; keep them attached to tokens so the
-  formatter and any future comment-preserving tooling can recover them losslessly.
-
-## Swappable per-version behavior
-
-The keyword table (which lexemes are `let`/`number`/`string` vs. plain identifiers) is not
-hardcoded in `Lexer`'s scanning logic. It lives behind `KeywordTable`, constructor-injected into
-`Lexer` (default `v1()`), selected by the composition root in
-[toolchain](../toolchain/ARCHITECTURE.md). A future version adding keywords only needs a new
-`KeywordTable`, not a change to `Lexer` itself.
-
-Representative tests: `src/test/java/org/printscript/lexer/LexerTest.java` (scanning behavior),
-`KeywordTableTest.java`/`KeywordTableBuilderTest.java` (per-version keyword sets).
+Tests: `LexerTest`, using `testkit.TokenNames` and a local `Lexemes` algebra.

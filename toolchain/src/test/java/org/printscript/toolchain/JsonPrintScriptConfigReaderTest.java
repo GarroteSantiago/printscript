@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.printscript.analyzer.NamingStyle;
+import org.printscript.analyzer.NamingStyles;
 import org.printscript.formatter.FormatterConfigProvider;
 
 class JsonPrintScriptConfigReaderTest {
@@ -84,7 +84,7 @@ class JsonPrintScriptConfigReaderTest {
   public void readsIdentifierFormatCamelCaseAsTheNamingStyle() throws Exception {
     var config = readAnalyzerConfig("{\"identifier_format\": \"camel case\"}");
 
-    assertEquals(NamingStyle.CAMEL_CASE, config.namingStyle(), "namingStyle");
+    assertEquals(new NamingStyles().camelCase(), config.namingStyle(), "namingStyle");
   }
 
   @Test
@@ -101,7 +101,7 @@ class JsonPrintScriptConfigReaderTest {
   public void defaultsToSnakeCaseWhenIdentifierFormatIsAbsent() throws Exception {
     var config = readAnalyzerConfig("{}");
 
-    assertEquals(NamingStyle.SNAKE_CASE, config.namingStyle(), "namingStyle");
+    assertEquals(new NamingStyles().snakeCase(), config.namingStyle(), "namingStyle");
   }
 
   @Test
@@ -159,7 +159,7 @@ class JsonPrintScriptConfigReaderTest {
 
     var config = reader.readAnalyzerConfig(configFile);
 
-    assertEquals(NamingStyle.CAMEL_CASE, config.namingStyle(), "namingStyle");
+    assertEquals(new NamingStyles().camelCase(), config.namingStyle(), "namingStyle");
   }
 
   private FormatterConfigProvider readFormatterConfig(String json) {
