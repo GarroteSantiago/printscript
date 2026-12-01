@@ -42,7 +42,7 @@ public final class Lexer<T> implements TokenStream<T> {
   private SourcePosition lastConsumed = new SourcePosition(1, 1, 0);
 
   private Lexer(Reader reader, TokenAlg10<T> alg, Map<String, Function<Lexeme, T>> keywords) {
-    this.reader = reader;
+            this.reader = reader;
     this.alg = alg;
     this.keywords = Map.copyOf(keywords);
     this.punctuation = punctuationOf(alg);
