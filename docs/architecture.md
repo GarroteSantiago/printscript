@@ -73,8 +73,8 @@ never inspects a type.
 
 Algebras describe construction. Wherever data has to be kept and compared, an operation picks one
 concrete representation built through an algebra, as the paper's evaluator does with `Value` (§6.2,
-§7.4): the checker's `Type` (built by `Types`), the interpreter's `RuntimeValue` (built by
-`RuntimeValues`, a `ValueAlg11`), the parser's `Terminal` (built by its own token algebra), the
+§7.4): the checker's `Type` (built by `Types`), the interpreter's values (any `V` bounded by
+`Value11` and built by a `ValueAlg11`; PrintScript ships `RuntimeValue` / `RuntimeValues`), the parser's `Terminal` (built by its own token algebra), the
 analyzer's `NamingStyle` (built by `NamingStyles`).
 
 ## Module dependency graph

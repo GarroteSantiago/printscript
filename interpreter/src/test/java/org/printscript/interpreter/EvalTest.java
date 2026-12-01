@@ -26,8 +26,8 @@ class EvalTest {
 
   private final List<String> output = new ArrayList<>();
   private final List<String> prompts = new ArrayList<>();
-  private final Eval11 eval =
-      new Eval11(
+  private final Eval11<RuntimeValue, RuntimeValues> eval =
+      Eval11.standard(
           output::add,
           prompt -> {
             prompts.add(prompt);
@@ -35,8 +35,9 @@ class EvalTest {
           },
           name -> Optional.ofNullable(Map.of("HOME", "/root", "FLAG", "true").get(name)));
 
-  private static RuntimeEnvironment run(Executor... statements) {
-    Iterator<Executor> remaining = List.of(statements).iterator();
+  @SafeVarargs
+  private static Environment<RuntimeValue> run(Executor<RuntimeValue>... statements) {
+    Iterator<Executor<RuntimeValue>> remaining = List.of(statements).iterator();
     return Interpreter.executeAll(
         new StatementStream<>() {
           @Override
@@ -45,14 +46,15 @@ class EvalTest {
           }
 
           @Override
-          public Executor next() {
+          public Executor<RuntimeValue> next() {
             return remaining.next();
           }
         },
-        RuntimeEnvironment.empty());
+        Environment.empty());
   }
 
-  private static Diagnostic failure(Executor... statements) {
+  @SafeVarargs
+  private static Diagnostic failure(Executor<RuntimeValue>... statements) {
     try {
       run(statements);
     } catch (DiagnosticException exception) {
@@ -61,11 +63,11 @@ class EvalTest {
     throw new AssertionError("expected a run-time error");
   }
 
-  private Evaluator number(String digits) {
+  private Evaluator<RuntimeValue> number(String digits) {
     return eval.number(new BigDecimal(digits));
   }
 
-  private Executor print(Evaluator value) {
+  private Executor<RuntimeValue> print(Evaluator<RuntimeValue> value) {
     return eval.evaluate(eval.println(value));
   }
 
@@ -101,7 +103,7 @@ class EvalTest {
 
   @Test
   public void variablesAreDefinedAssignedAndRead() {
-    RuntimeEnvironment environment =
+    Environment<RuntimeValue> environment =
         run(
             eval.define("x", Optional.of(number("1"))),
             eval.assign("x", eval.add(eval.variable("x", SPAN), number("1"), SPAN)));
@@ -119,7 +121,7 @@ class EvalTest {
 
   @Test
   public void ifKeepsUpdatesToOuterVariablesButNotItsOwnDeclarations() {
-    RuntimeEnvironment environment =
+    Environment<RuntimeValue> environment =
         run(
             eval.define("x", Optional.of(number("1"))),
             eval.ifElse(
@@ -182,7 +184,7 @@ class EvalTest {
 
   @Test
   public void withoutInputOrEnvironmentTheBuiltinsFail() {
-    Eval11 noPorts = new Eval11(output::add);
+    Eval11<RuntimeValue, RuntimeValues> noPorts = Eval11.standard(output::add);
     assertEquals(
         List.of(
             "readInput is not available in this context",
@@ -225,8 +227,55 @@ class EvalTest {
 
   @Test
   public void the10EvaluatorRunsWithTheDefaultValues() {
-    Eval10 eval10 = new Eval10(output::add);
+    Eval10<RuntimeValue, RuntimeValues> eval10 = Eval10.standard(output::add);
     run(eval10.evaluate(eval10.println(eval10.string("hi"))));
     assertEquals(List.of("hi"), output, "a 1.0 program prints");
+  }
+
+  /** A second value representation, to show the evaluator never depends on the shipped one. */
+  private record Traced(String show, BigDecimal number, boolean bool) implements Value11 {}
+
+  private static final class TracedValues implements ValueAlg11<Traced> {
+    private final List<String> built = new ArrayList<>();
+
+    @Override
+    public Traced number(BigDecimal value) {
+      built.add("number " + value);
+      return new Traced(value.toPlainString(), value, false);
+    }
+
+    @Override
+    public Traced string(String value) {
+      built.add("string " + value);
+      return new Traced(value, BigDecimal.ZERO, false);
+    }
+
+    @Override
+    public Traced unit() {
+      built.add("unit");
+      return new Traced("", BigDecimal.ZERO, false);
+    }
+
+    @Override
+    public Traced bool(boolean value) {
+      built.add("bool " + value);
+      return new Traced(String.valueOf(value), BigDecimal.ZERO, value);
+    }
+  }
+
+  @Test
+  public void theSameEvaluatorRunsOverAnotherValueRepresentation() {
+    TracedValues values = new TracedValues();
+    Eval11<Traced, TracedValues> traced =
+        new Eval11<>(output::add, prompt -> "", name -> Optional.empty(), values);
+    Executor<Traced> program =
+        traced.evaluate(
+            traced.println(
+                traced.add(traced.number(BigDecimal.ONE), traced.number(BigDecimal.TEN), SPAN)));
+    program.run(Environment.empty());
+    assertEquals(
+        List.of("number 1", "number 10", "number 11", "unit"),
+        values.built,
+        "every value came from the factory it was given (paper §7.4)");
   }
 }

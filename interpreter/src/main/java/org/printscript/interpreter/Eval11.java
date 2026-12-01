@@ -2,35 +2,37 @@ package org.printscript.interpreter;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import org.printscript.core.CoreAlg11;
 import org.printscript.source.SourceSpan;
 
 /**
  * Evaluation of the PrintScript 1.1 core, extending the 1.0 evaluator (paper §5.2) with booleans,
- * {@code if}/{@code else}, {@code readInput} and {@code readEnv}. Its value types are {@link
- * ValueReader}s: the checker passes the type a contextual builtin must produce, and this algebra
- * turns it into the conversion from text.
+ * {@code if}/{@code else}, {@code readInput} and {@code readEnv}. It refines both bounds of the 1.0
+ * evaluator (paper §7.4): values must also answer {@link Value11}, and the factory must also build
+ * booleans ({@link ValueAlg11}). Its value types are {@link ValueReader}s: the checker passes the
+ * type a contextual builtin must produce, and this algebra turns it into the conversion.
  */
-public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, Executor> {
-  private final ValueAlg11<RuntimeValue> values;
+public class Eval11<V extends Value11, F extends ValueAlg11<V>> extends Eval10<V, F>
+    implements CoreAlg11<ValueReader<V>, Evaluator<V>, Executor<V>> {
   private final InputPort input;
   private final EnvironmentPort env;
 
-  public Eval11(
-      OutputPort output, InputPort input, EnvironmentPort env, ValueAlg11<RuntimeValue> values) {
+  public Eval11(OutputPort output, InputPort input, EnvironmentPort env, F values) {
     super(output, values);
-    this.values = values;
     this.input = input;
     this.env = env;
   }
 
-  public Eval11(OutputPort output, InputPort input, EnvironmentPort env) {
-    this(output, input, env, new RuntimeValues());
+  /** A 1.1 evaluator over the shipped {@link RuntimeValue} representation. */
+  public static Eval11<RuntimeValue, RuntimeValues> standard(
+      OutputPort output, InputPort input, EnvironmentPort env) {
+    return new Eval11<>(output, input, env, new RuntimeValues());
   }
 
-  /** An evaluator with no input or environment: {@code readInput}/{@code readEnv} fail. */
-  public Eval11(OutputPort output) {
-    this(
+  /** A standard evaluator with no input or environment: {@code readInput}/{@code readEnv} fail. */
+  public static Eval11<RuntimeValue, RuntimeValues> standard(OutputPort output) {
+    return standard(
         output,
         prompt -> {
           throw new UnsupportedOperationException("readInput is not available in this context");
@@ -43,7 +45,7 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
   // ── value types: how to read each one from text
 
   @Override
-  public ValueReader numberType() {
+  public ValueReader<V> numberType() {
     return (text, span) -> {
       try {
         return values.number(new BigDecimal(text));
@@ -54,12 +56,12 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
   }
 
   @Override
-  public ValueReader stringType() {
+  public ValueReader<V> stringType() {
     return (text, span) -> values.string(text);
   }
 
   @Override
-  public ValueReader booleanType() {
+  public ValueReader<V> booleanType() {
     return (text, span) -> {
       if ("true".equals(text) || "false".equals(text)) {
         return values.bool("true".equals(text));
@@ -71,13 +73,13 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
   // ── expressions
 
   @Override
-  public Evaluator bool(boolean value) {
-    RuntimeValue bool = values.bool(value);
+  public Evaluator<V> bool(boolean value) {
+    V bool = values.bool(value);
     return environment -> bool;
   }
 
   @Override
-  public Evaluator readInput(Evaluator prompt, ValueReader target, SourceSpan span) {
+  public Evaluator<V> readInput(Evaluator<V> prompt, ValueReader<V> target, SourceSpan span) {
     return environment -> {
       String text;
       try {
@@ -90,31 +92,31 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
   }
 
   @Override
-  public Evaluator readEnv(Evaluator name, ValueReader target, SourceSpan span) {
+  public Evaluator<V> readEnv(Evaluator<V> name, ValueReader<V> target, SourceSpan span) {
     return environment -> {
       String variable = name.evaluate(environment).show();
-      String text;
+      Optional<String> text;
       try {
-        text =
-            env.get(variable)
-                .orElseThrow(
-                    () -> runtime("Environment variable '" + variable + "' is not set", span));
+        text = env.get(variable);
       } catch (UnsupportedOperationException unsupported) {
         throw runtime(unsupported.getMessage(), span, unsupported);
       }
-      return target.read(text, span);
+      return target.read(
+          text.orElseThrow(
+              () -> runtime("Environment variable '" + variable + "' is not set", span)),
+          span);
     };
   }
 
   // ── statements
 
   @Override
-  public Executor ifElse(
-      Evaluator condition, List<Executor> thenBranch, List<Executor> elseBranch) {
+  public Executor<V> ifElse(
+      Evaluator<V> condition, List<Executor<V>> thenBranch, List<Executor<V>> elseBranch) {
     return environment -> {
-      List<Executor> branch = condition.evaluate(environment).bool() ? thenBranch : elseBranch;
-      RuntimeEnvironment inner = environment;
-      for (Executor statement : branch) {
+      List<Executor<V>> branch = condition.evaluate(environment).bool() ? thenBranch : elseBranch;
+      Environment<V> inner = environment;
+      for (Executor<V> statement : branch) {
         inner = statement.run(inner);
       }
       return environment.keepUpdatesFrom(inner);

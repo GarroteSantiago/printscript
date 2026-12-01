@@ -6,9 +6,10 @@ import org.printscript.syntax.StatementStream;
 public final class Interpreter {
   private Interpreter() {}
 
-  public static RuntimeEnvironment executeAll(
-      StatementStream<Executor> statements, RuntimeEnvironment initial) {
-    RuntimeEnvironment environment = initial;
+  /** Runs every statement in order, starting from {@code initial}, and returns the last state. */
+  public static <V> Environment<V> executeAll(
+      StatementStream<Executor<V>> statements, Environment<V> initial) {
+    Environment<V> environment = initial;
     while (statements.hasNext()) {
       environment = statements.next().run(environment);
     }

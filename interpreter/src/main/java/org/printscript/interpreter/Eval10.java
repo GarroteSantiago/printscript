@@ -15,36 +15,40 @@ import org.printscript.source.SourceSpan;
  * checker is the producer, so every program this algebra sees already type-checks: {@link #add}
  * only ever receives numbers and {@link #concatenate} is a separate variant.
  *
- * <p>Values are created only through the {@link ValueAlg10} factory it is given (paper §7.4). The
- * environment is immutable: every statement returns a new one.
+ * <p>Generic in the value representation, exactly like the paper's {@code Eval<A extends IntValue,
+ * V extends IntVal<A>>} (§7.4): {@code V} is any value that answers the 1.0 questions ({@link
+ * Value10}) and {@code F} is the factory that builds them. Values are never constructed here, so a
+ * new kind of value needs no change to this class.
  */
-public class Eval10 implements CoreAlg10<Evaluator, Executor> {
+public class Eval10<V extends Value10, F extends ValueAlg10<V>>
+    implements CoreAlg10<Evaluator<V>, Executor<V>> {
   private final OutputPort output;
-  private final ValueAlg10<RuntimeValue> values;
+  protected final F values;
 
-  public Eval10(OutputPort output, ValueAlg10<RuntimeValue> values) {
+  public Eval10(OutputPort output, F values) {
     this.output = output;
     this.values = values;
   }
 
-  public Eval10(OutputPort output) {
-    this(output, new RuntimeValues());
+  /** A 1.0 evaluator over the shipped {@link RuntimeValue} representation. */
+  public static Eval10<RuntimeValue, RuntimeValues> standard(OutputPort output) {
+    return new Eval10<>(output, new RuntimeValues());
   }
 
   @Override
-  public Evaluator number(BigDecimal value) {
-    RuntimeValue number = values.number(value);
+  public Evaluator<V> number(BigDecimal value) {
+    V number = values.number(value);
     return environment -> number;
   }
 
   @Override
-  public Evaluator string(String value) {
-    RuntimeValue string = values.string(value);
+  public Evaluator<V> string(String value) {
+    V string = values.string(value);
     return environment -> string;
   }
 
   @Override
-  public Evaluator variable(String name, SourceSpan span) {
+  public Evaluator<V> variable(String name, SourceSpan span) {
     return environment ->
         environment
             .find(name)
@@ -52,28 +56,28 @@ public class Eval10 implements CoreAlg10<Evaluator, Executor> {
   }
 
   @Override
-  public Evaluator add(Evaluator left, Evaluator right, SourceSpan span) {
+  public Evaluator<V> add(Evaluator<V> left, Evaluator<V> right, SourceSpan span) {
     return environment ->
         values.number(
             left.evaluate(environment).number().add(right.evaluate(environment).number()));
   }
 
   @Override
-  public Evaluator subtract(Evaluator left, Evaluator right, SourceSpan span) {
+  public Evaluator<V> subtract(Evaluator<V> left, Evaluator<V> right, SourceSpan span) {
     return environment ->
         values.number(
             left.evaluate(environment).number().subtract(right.evaluate(environment).number()));
   }
 
   @Override
-  public Evaluator multiply(Evaluator left, Evaluator right, SourceSpan span) {
+  public Evaluator<V> multiply(Evaluator<V> left, Evaluator<V> right, SourceSpan span) {
     return environment ->
         values.number(
             left.evaluate(environment).number().multiply(right.evaluate(environment).number()));
   }
 
   @Override
-  public Evaluator divide(Evaluator left, Evaluator right, SourceSpan span) {
+  public Evaluator<V> divide(Evaluator<V> left, Evaluator<V> right, SourceSpan span) {
     return environment -> {
       BigDecimal dividend = left.evaluate(environment).number();
       BigDecimal divisor = right.evaluate(environment).number();
@@ -85,13 +89,13 @@ public class Eval10 implements CoreAlg10<Evaluator, Executor> {
   }
 
   @Override
-  public Evaluator concatenate(Evaluator left, Evaluator right) {
+  public Evaluator<V> concatenate(Evaluator<V> left, Evaluator<V> right) {
     return environment ->
         values.string(left.evaluate(environment).show() + right.evaluate(environment).show());
   }
 
   @Override
-  public Evaluator println(Evaluator argument) {
+  public Evaluator<V> println(Evaluator<V> argument) {
     return environment -> {
       output.println(argument.evaluate(environment).show());
       return values.unit();
@@ -99,7 +103,7 @@ public class Eval10 implements CoreAlg10<Evaluator, Executor> {
   }
 
   @Override
-  public Executor define(String name, Optional<Evaluator> initializer) {
+  public Executor<V> define(String name, Optional<Evaluator<V>> initializer) {
     return environment ->
         initializer
             .map(value -> environment.put(name, value.evaluate(environment)))
@@ -107,12 +111,12 @@ public class Eval10 implements CoreAlg10<Evaluator, Executor> {
   }
 
   @Override
-  public Executor assign(String name, Evaluator value) {
+  public Executor<V> assign(String name, Evaluator<V> value) {
     return environment -> environment.put(name, value.evaluate(environment));
   }
 
   @Override
-  public Executor evaluate(Evaluator expression) {
+  public Executor<V> evaluate(Evaluator<V> expression) {
     return environment -> {
       expression.evaluate(environment);
       return environment;

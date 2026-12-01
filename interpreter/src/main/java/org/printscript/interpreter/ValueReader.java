@@ -7,6 +7,6 @@ import org.printscript.source.SourceSpan;
  * returned into a value of the type the checker expected, or fails at run time.
  */
 @FunctionalInterface
-public interface ValueReader {
-  RuntimeValue read(String text, SourceSpan span);
+public interface ValueReader<V> {
+  V read(String text, SourceSpan span);
 }

@@ -7,8 +7,9 @@ import java.util.function.Function;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticCode;
 import org.printscript.diagnostics.DiagnosticException;
+import org.printscript.interpreter.Environment;
 import org.printscript.interpreter.Executor;
-import org.printscript.interpreter.RuntimeEnvironment;
+import org.printscript.interpreter.RuntimeValue;
 import org.printscript.syntax.StatementStream;
 import org.printscript.typechecker.CheckableStatement;
 import org.printscript.typechecker.CheckableStatement.Elaborated;
@@ -16,9 +17,9 @@ import org.printscript.typechecker.Scope;
 
 /**
  * A program typed in piece by piece, as the REPL does. It keeps the checker's {@link Scope} and the
- * interpreter's {@link RuntimeEnvironment} between submissions; both are immutable values, and a
- * statement replaces them only when it both checks and runs, so a failing statement leaves the
- * session as it was.
+ * interpreter's {@link Environment} between submissions; both are immutable values, and a statement
+ * replaces them only when it both checks and runs, so a failing statement leaves the session as it
+ * was.
  *
  * <p>Each submission is the whole text typed since the last complete one. Whether that text is
  * finished is the parser's call: a syntax error at the end of input ({@link
@@ -26,11 +27,12 @@ import org.printscript.typechecker.Scope;
  * complete.
  */
 public final class InteractiveSession {
-  private final Function<String, StatementStream<CheckableStatement<Executor>>> parse;
+  private final Function<String, StatementStream<CheckableStatement<Executor<RuntimeValue>>>> parse;
   private Scope scope = Scope.empty();
-  private RuntimeEnvironment environment = RuntimeEnvironment.empty();
+  private Environment<RuntimeValue> environment = Environment.empty();
 
-  InteractiveSession(Function<String, StatementStream<CheckableStatement<Executor>>> parse) {
+  InteractiveSession(
+      Function<String, StatementStream<CheckableStatement<Executor<RuntimeValue>>>> parse) {
     this.parse = parse;
   }
 
@@ -50,10 +52,10 @@ public final class InteractiveSession {
    * @param diagnostics receives each problem as soon as it happens
    */
   public Outcome submit(String source, boolean complete, Consumer<Diagnostic> diagnostics) {
-    List<CheckableStatement<Executor>> statements = new ArrayList<>();
+    List<CheckableStatement<Executor<RuntimeValue>>> statements = new ArrayList<>();
     List<Diagnostic> syntaxError = List.of();
     try {
-      StatementStream<CheckableStatement<Executor>> parser = parse.apply(source);
+      StatementStream<CheckableStatement<Executor<RuntimeValue>>> parser = parse.apply(source);
       while (parser.hasNext()) {
         statements.add(parser.next());
       }
@@ -66,16 +68,16 @@ public final class InteractiveSession {
     if (endedTooEarly && !complete) {
       return Outcome.NEEDS_MORE_INPUT;
     }
-    for (CheckableStatement<Executor> statement : statements) {
+    for (CheckableStatement<Executor<RuntimeValue>> statement : statements) {
       step(statement).forEach(diagnostics);
     }
     syntaxError.forEach(diagnostics);
     return Outcome.DONE;
   }
 
-  private List<Diagnostic> step(CheckableStatement<Executor> statement) {
+  private List<Diagnostic> step(CheckableStatement<Executor<RuntimeValue>> statement) {
     try {
-      Elaborated<Executor> checked = statement.check(scope);
+      Elaborated<Executor<RuntimeValue>> checked = statement.check(scope);
       environment = checked.core().run(environment);
       scope = checked.scope();
       return List.of();

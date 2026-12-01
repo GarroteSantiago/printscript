@@ -16,6 +16,7 @@ import org.printscript.formatter.FormatTokens10;
 import org.printscript.formatter.FormatTokens11;
 import org.printscript.formatter.FormatterConfigProvider;
 import org.printscript.formatter.PrintScriptFormatter;
+import org.printscript.interpreter.Environment;
 import org.printscript.interpreter.EnvironmentPort;
 import org.printscript.interpreter.Eval10;
 import org.printscript.interpreter.Eval11;
@@ -24,6 +25,7 @@ import org.printscript.interpreter.InputPort;
 import org.printscript.interpreter.Interpreter;
 import org.printscript.interpreter.OutputPort;
 import org.printscript.interpreter.RuntimeEnvironment;
+import org.printscript.interpreter.RuntimeValue;
 import org.printscript.lexer.Lexer;
 import org.printscript.parser.Parser10;
 import org.printscript.parser.Parser11;
@@ -57,14 +59,16 @@ public final class PrintScript {
   private interface Language {
     TokenStream<FormatToken> formatTokens(Reader source);
 
-    StatementStream<Executor> program(
+    StatementStream<Executor<RuntimeValue>> program(
         Reader source, OutputPort output, InputPort input, EnvironmentPort env);
 
     /** Statements to check and run one by one, for an interactive session. */
-    StatementStream<CheckableStatement<Executor>> interactive(Reader source, OutputPort output);
+    StatementStream<CheckableStatement<Executor<RuntimeValue>>> interactive(
+        Reader source, OutputPort output);
 
     /** Each statement checked and analyzed from one parse (paper §7.3, {@code Combine}). */
-    StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(Reader source);
+    StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> analysis(
+        Reader source);
   }
 
   private static final Language V1_0 =
@@ -75,25 +79,27 @@ public final class PrintScript {
         }
 
         @Override
-        public StatementStream<Executor> program(
+        public StatementStream<Executor<RuntimeValue>> program(
             Reader source, OutputPort output, InputPort input, EnvironmentPort env) {
           return new CheckedStatements<>(
-              Parser10.v1_0(alg -> Lexer.v1_0(source, alg), new Checker10<>(new Eval10(output))),
+              Parser10.v1_0(
+                  alg -> Lexer.v1_0(source, alg), new Checker10<>(Eval10.standard(output))),
               Scope.empty());
         }
 
         @Override
-        public StatementStream<CheckableStatement<Executor>> interactive(
+        public StatementStream<CheckableStatement<Executor<RuntimeValue>>> interactive(
             Reader source, OutputPort output) {
-          return Parser10.v1_0(alg -> Lexer.v1_0(source, alg), new Checker10<>(new Eval10(output)));
+          return Parser10.v1_0(
+              alg -> Lexer.v1_0(source, alg), new Checker10<>(Eval10.standard(output)));
         }
 
         @Override
-        public StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(
+        public StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> analysis(
             Reader source) {
           return Parser10.v1_0(
               alg -> Lexer.v1_0(source, alg),
-              new Combine10<>(new Checker10<>(new Eval10(text -> {})), new Analyzer10()));
+              new Combine10<>(new Checker10<>(Eval10.standard(text -> {})), new Analyzer10()));
         }
       };
 
@@ -105,26 +111,28 @@ public final class PrintScript {
         }
 
         @Override
-        public StatementStream<Executor> program(
+        public StatementStream<Executor<RuntimeValue>> program(
             Reader source, OutputPort output, InputPort input, EnvironmentPort env) {
           return new CheckedStatements<>(
               Parser11.v1_1(
-                  alg -> Lexer.v1_1(source, alg), new Checker11<>(new Eval11(output, input, env))),
+                  alg -> Lexer.v1_1(source, alg),
+                  new Checker11<>(Eval11.standard(output, input, env))),
               Scope.empty());
         }
 
         @Override
-        public StatementStream<CheckableStatement<Executor>> interactive(
+        public StatementStream<CheckableStatement<Executor<RuntimeValue>>> interactive(
             Reader source, OutputPort output) {
-          return Parser11.v1_1(alg -> Lexer.v1_1(source, alg), new Checker11<>(new Eval11(output)));
+          return Parser11.v1_1(
+              alg -> Lexer.v1_1(source, alg), new Checker11<>(Eval11.standard(output)));
         }
 
         @Override
-        public StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(
+        public StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> analysis(
             Reader source) {
           return Parser11.v1_1(
               alg -> Lexer.v1_1(source, alg),
-              new Combine11<>(new Checker11<>(new Eval11(text -> {})), new Analyzer11()));
+              new Combine11<>(new Checker11<>(Eval11.standard(text -> {})), new Analyzer11()));
         }
       };
 
@@ -162,10 +170,11 @@ public final class PrintScript {
       ProgressReporter progress) {
     try {
       progress.report(READING_STATEMENTS);
-      StatementStream<Executor> program =
+      StatementStream<Executor<RuntimeValue>> program =
           languageFor(version).program(source, output::accept, input::readLine, env::get);
       progress.report("Executing statements");
-      return CommandResult.success(Interpreter.executeAll(program, RuntimeEnvironment.empty()));
+      return CommandResult.success(
+          RuntimeEnvironment.of(Interpreter.executeAll(program, Environment.empty())));
     } catch (DiagnosticException exception) {
       return CommandResult.failure(exception.diagnostics());
     }
@@ -206,13 +215,13 @@ public final class PrintScript {
         };
     try {
       progress.report(READING_STATEMENTS);
-      StatementStream<Pair<CheckableStatement<Executor>, Analysis>> statements =
+      StatementStream<Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis>> statements =
           languageFor(version).analysis(source);
       progress.report("Analyzing statements");
       Scope scope = Scope.empty();
       while (statements.hasNext()) {
-        Pair<CheckableStatement<Executor>, Analysis> statement = statements.next();
-        Elaborated<Executor> checked = statement.first().check(scope);
+        Pair<CheckableStatement<Executor<RuntimeValue>>, Analysis> statement = statements.next();
+        Elaborated<Executor<RuntimeValue>> checked = statement.first().check(scope);
         scope = checked.scope();
         statement.second().report(config, counted);
       }
@@ -226,7 +235,7 @@ public final class PrintScript {
       Reader source, LanguageVersion version, ProgressReporter progress) {
     try {
       progress.report(READING_STATEMENTS);
-      StatementStream<Executor> program =
+      StatementStream<Executor<RuntimeValue>> program =
           languageFor(version)
               .program(source, text -> {}, prompt -> "", name -> java.util.Optional.empty());
       while (program.hasNext()) {
