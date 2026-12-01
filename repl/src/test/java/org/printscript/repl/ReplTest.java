@@ -10,9 +10,11 @@ import java.io.PipedWriter;
 import java.io.PrintStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.printscript.toolchain.LanguageVersion;
 
 class ReplTest {
   private record RunResult(String out, String err) {}
@@ -23,7 +25,7 @@ class ReplTest {
 
     Repl.run(
         new StringReader(source),
-        v11,
+        v11 ? LanguageVersion.V1_1_0 : LanguageVersion.V1_0_0,
         new PrintStream(outBuffer, true, StandardCharsets.UTF_8),
         new PrintStream(errBuffer, true, StandardCharsets.UTF_8));
 
@@ -153,7 +155,7 @@ class ReplTest {
       PrintStream out = new PrintStream(outBuffer, true, StandardCharsets.UTF_8);
       PrintStream err = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
 
-      Thread replThread = new Thread(() -> Repl.run(replInput, false, out, err));
+      Thread replThread = new Thread(() -> Repl.run(replInput, LanguageVersion.V1_0_0, out, err));
       replThread.setDaemon(true);
       replThread.start();
 
@@ -226,5 +228,33 @@ class ReplTest {
   private static String lastOutputLine(RunResult result) {
     String[] lines = result.out().replace("ps> ", "").replace("... ", "").strip().split("\n");
     return lines[lines.length - 1];
+  }
+
+  @Test
+  public void startRejectsAnUnsupportedVersionWithoutReadingInput() {
+    ByteArrayOutputStream outBuffer = new ByteArrayOutputStream();
+    ByteArrayOutputStream errBuffer = new ByteArrayOutputStream();
+    Repl.start(
+        new String[] {"9.9"},
+        new StringReader("println(1);"),
+        new PrintStream(outBuffer, true, StandardCharsets.UTF_8),
+        new PrintStream(errBuffer, true, StandardCharsets.UTF_8));
+    assertEquals(
+        List.of("", "Unsupported PrintScript version: 9.9 (supported: 1.0, 1.1)\n"),
+        List.of(
+            outBuffer.toString(StandardCharsets.UTF_8), errBuffer.toString(StandardCharsets.UTF_8)),
+        "an unknown version is reported instead of starting a session");
+  }
+
+  @Test
+  public void startDefaultsToVersion10() {
+    ByteArrayOutputStream outBuffer = new ByteArrayOutputStream();
+    Repl.start(
+        new String[0],
+        new StringReader("println(1);"),
+        new PrintStream(outBuffer, true, StandardCharsets.UTF_8),
+        new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+    assertEquals(
+        "ps> 1\nps> ", outBuffer.toString(StandardCharsets.UTF_8), "a 1.0 session runs the line");
   }
 }

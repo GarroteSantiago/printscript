@@ -2,238 +2,181 @@ package org.printscript.lexer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.printscript.testkit.TestSources.tokenNames10;
+import static org.printscript.testkit.TestSources.tokenNames11;
 
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticException;
-import org.printscript.tokens.Token;
-import org.printscript.tokens.TokenType;
+import org.printscript.diagnostics.Phase;
+import org.printscript.source.SourcePosition;
+import org.printscript.source.SourceSpan;
+import org.printscript.testkit.TokenNames;
+import org.printscript.tokens.Lexeme;
 
 class LexerTest {
-  private static Lexer lex(String source) {
-    return new Lexer(new StringReader(source), KeywordTable.v1());
+  private static final String END = "EOF";
+
+  private static Diagnostic failure(String source) {
+    try {
+      tokenNames10(source);
+    } catch (DiagnosticException exception) {
+      return exception.diagnostics().getFirst();
+    }
+    throw new AssertionError("expected a syntax error for " + source);
   }
 
   @Test
-  public void tokenizesColon() {
-    assertEquals(TokenType.COLON, lex(":").next().type(), "expected a colon token");
-  }
-
-  @Test
-  public void tokenizesSemicolon() {
-    assertEquals(TokenType.SEMICOLON, lex(";").next().type(), "expected a semicolon token");
-  }
-
-  @Test
-  public void tokenizesEqual() {
-    assertEquals(TokenType.EQUAL, lex("=").next().type(), "expected an equal token");
-  }
-
-  @Test
-  public void tokenizesPlus() {
-    assertEquals(TokenType.PLUS, lex("+").next().type(), "expected a plus token");
-  }
-
-  @Test
-  public void tokenizesMinus() {
-    assertEquals(TokenType.MINUS, lex("-").next().type(), "expected a minus token");
-  }
-
-  @Test
-  public void tokenizesStar() {
-    assertEquals(TokenType.STAR, lex("*").next().type(), "expected a star token");
-  }
-
-  @Test
-  public void tokenizesSlash() {
-    assertEquals(TokenType.SLASH, lex("/").next().type(), "expected a slash token");
-  }
-
-  @Test
-  public void tokenizesLeftParen() {
-    assertEquals(TokenType.LEFT_PAREN, lex("(").next().type(), "expected a left paren token");
-  }
-
-  @Test
-  public void tokenizesRightParen() {
-    assertEquals(TokenType.RIGHT_PAREN, lex(")").next().type(), "expected a right paren token");
-  }
-
-  @Test
-  public void tokenizesLeftBrace() {
-    assertEquals(TokenType.LEFT_BRACE, lex("{").next().type(), "expected a left brace token");
-  }
-
-  @Test
-  public void tokenizesRightBrace() {
-    assertEquals(TokenType.RIGHT_BRACE, lex("}").next().type(), "expected a right brace token");
-  }
-
-  @Test
-  public void tokenizesADoubleQuotedString() {
-    Token token = lex("\"hi\"").next();
-
-    assertEquals(TokenType.STRING, token.type(), "expected a string token");
-  }
-
-  @Test
-  public void tokenizesADoubleQuotedStringValue() {
-    Token token = lex("\"hi\"").next();
-
-    assertEquals("hi", token.semanticLexeme(), "expected the unquoted string value");
-  }
-
-  @Test
-  public void tokenizesASingleQuotedString() {
-    Token token = lex("'hi'").next();
-
-    assertEquals(TokenType.STRING, token.type(), "expected a string token");
-  }
-
-  @Test
-  public void throwsOnAnUnterminatedString() {
-    assertThrows(DiagnosticException.class, () -> lex("\"unterminated").next());
-  }
-
-  @Test
-  public void tokenizesAnIntegerNumber() {
-    Token token = lex("42").next();
-
-    assertEquals(TokenType.NUMBER, token.type(), "expected a number token");
-  }
-
-  @Test
-  public void tokenizesAnIntegerNumberValue() {
-    Token token = lex("42").next();
-
-    assertEquals("42", token.semanticLexeme(), "expected the integer text");
-  }
-
-  @Test
-  public void tokenizesADecimalNumber() {
-    Token token = lex("4.5").next();
-
-    assertEquals("4.5", token.semanticLexeme(), "expected the decimal text");
-  }
-
-  @Test
-  public void throwsWhenADecimalPointIsNotFollowedByADigit() {
-    assertThrows(DiagnosticException.class, () -> lex("4.").next());
-  }
-
-  @Test
-  public void tokenizesAKeywordUsingTheGivenKeywordTable() {
-    Token token = lex("let").next();
-
-    assertEquals(TokenType.LET, token.type(), "expected the let keyword");
-  }
-
-  @Test
-  public void tokenizesAnIdentifierWithAnUnderscore() {
-    Token token = lex("_count").next();
-
-    assertEquals(TokenType.IDENTIFIER, token.type(), "expected an identifier token");
-  }
-
-  @Test
-  public void tokenizesAnIdentifierWithDigits() {
-    Token token = lex("count1").next();
-
-    assertEquals("count1", token.semanticLexeme(), "expected the full identifier text");
-  }
-
-  @Test
-  public void throwsOnAnUnexpectedCharacter() {
-    assertThrows(DiagnosticException.class, () -> lex("@").next());
-  }
-
-  @Test
-  public void skipsLeadingWhitespaceAsTrivia() {
-    Token token = lex("   ;").next();
-
-    assertEquals("   ", token.leadingTrivia(), "expected the whitespace as leading trivia");
-  }
-
-  @Test
-  public void skipsACommentAsTrivia() {
-    Token token = lex("# comment\n;").next();
-
-    assertEquals(TokenType.SEMICOLON, token.type(), "expected the token after the comment");
-  }
-
-  @Test
-  public void tracksRowAcrossNewlines() {
-    Lexer lexer = lex("\n;");
-    Token token = lexer.next();
-
-    assertEquals(2, token.span().start().row(), "expected the row to advance past the newline");
-  }
-
-  @Test
-  public void emitsAnEofTokenAtTheEndOfSource() {
-    assertEquals(TokenType.EOF, lex("").next().type(), "expected an eof token");
-  }
-
-  @Test
-  public void keepsEmittingEofTokensAfterTheFirstOne() {
-    Lexer lexer = lex("");
-    lexer.next();
-
-    assertEquals(TokenType.EOF, lexer.next().type(), "expected a repeated eof token");
-  }
-
-  @Test
-  @SuppressWarnings(
-      "PMD.CloseResource") // the reader backs the Lexer for the duration of the test; the JVM
-  // reclaims it at test end
-  void constructsFromAReaderWithAKeywordTable() {
-    Reader reader = new StringReader("let");
-
+  public void scansADeclarationIntoOneTokenPerKind() {
     assertEquals(
-        TokenType.LET,
-        new Lexer(reader, KeywordTable.v1()).next().type(),
-        "expected the let keyword");
+        List.of(
+            "LET:let",
+            "IDENTIFIER:x",
+            "COLON::",
+            "NUMBER_TYPE:number",
+            "EQUAL:=",
+            "NUMBER:1.5",
+            "PLUS:+",
+            "IDENTIFIER:y",
+            "SEMICOLON:;",
+            END),
+        tokenNames10("let x: number = 1.5 + y;"),
+        "each token is one call to the algebra");
   }
 
   @Test
-  @SuppressWarnings(
-      "PMD.CloseResource") // the reader backs the Lexer for the duration of the test; the JVM
-  // reclaims it at test end
-  void wrapsAnIoExceptionFromTheReaderAsAnIllegalStateException() {
-    Reader failingReader =
+  public void scansEveryPunctuationSymbol() {
+    assertEquals(
+        List.of(
+            "COLON::",
+            "SEMICOLON:;",
+            "EQUAL:=",
+            "PLUS:+",
+            "MINUS:-",
+            "STAR:*",
+            "SLASH:/",
+            "LEFT_PAREN:(",
+            "RIGHT_PAREN:)",
+            "LEFT_BRACE:{",
+            "RIGHT_BRACE:}",
+            END),
+        tokenNames10(":;=+-*/(){}"),
+        "every symbol maps to its own algebra method");
+  }
+
+  @Test
+  public void stringsMayUseEitherQuoteAndKeepThemInTheirText() {
+    assertEquals(
+        List.of("STRING:\"a b\"", "STRING:'c'", "STRING_TYPE:string", END),
+        tokenNames10("\"a b\" 'c' string"),
+        "string literals keep their quotes in the text");
+  }
+
+  @Test
+  public void version10TreatsTheVersion11KeywordsAsIdentifiers() {
+    assertEquals(
+        List.of(
+            "IDENTIFIER:const",
+            "IDENTIFIER:if",
+            "IDENTIFIER:else",
+            "IDENTIFIER:boolean",
+            "IDENTIFIER:true",
+            END),
+        tokenNames10("const if else boolean true"),
+        "a 1.0 lexer only knows let, number and string");
+  }
+
+  @Test
+  public void version11RecognizesItsKeywordsTypesAndLiterals() {
+    assertEquals(
+        List.of(
+            "CONST:const",
+            "IF:if",
+            "ELSE:else",
+            "BOOLEAN_TYPE:boolean",
+            "BOOLEAN:true",
+            "BOOLEAN:false",
+            "LET:let",
+            END),
+        tokenNames11("const if else boolean true false let"),
+        "a 1.1 lexer adds the 1.1 words");
+  }
+
+  @Test
+  public void whitespaceAndCommentsBecomeTheNextTokensTrivia() {
+    Lexer<Lexeme> lexer = Lexer.v1_0(new StringReader("  # note\nx\n"), new Lexemes());
+    assertEquals(
+        List.of("  # note\n", "\n"),
+        List.of(lexer.next().trivia(), lexer.next().trivia()),
+        "trivia goes to the next token; the end of input carries the trailing trivia");
+  }
+
+  @Test
+  public void theEndOfInputRepeats() {
+    Lexer<String> lexer = Lexer.v1_0(new StringReader("x"), new TokenNames());
+    assertEquals(
+        List.of("IDENTIFIER:x", END, END),
+        List.of(lexer.next(), lexer.next(), lexer.next()),
+        "pulling past the end keeps returning the end");
+  }
+
+  @Test
+  public void stringValuesDropTheQuotes() {
+    Lexer<Lexeme> lexer = Lexer.v1_0(new StringReader("'hi'"), new Lexemes());
+    assertEquals("hi", lexer.next().value(), "the value is the text without its quotes");
+  }
+
+  @Test
+  public void spansCoverTheTokenFromFirstToLastCharacter() {
+    Lexer<Lexeme> lexer = Lexer.v1_0(new StringReader("let\n  abc"), new Lexemes());
+    lexer.next();
+    assertEquals(
+        new SourceSpan(new SourcePosition(2, 3, 6), new SourcePosition(2, 5, 8)),
+        lexer.next().span(),
+        "abc starts at row 2 column 3");
+  }
+
+  @Test
+  public void anUnknownCharacterIsASyntaxError() {
+    Diagnostic error = failure("x @");
+    assertEquals(
+        List.of(Phase.SYNTAX, "Unexpected character '@'"),
+        List.of(error.phase(), error.message()),
+        "an unknown character stops lexing");
+  }
+
+  @Test
+  public void anUnterminatedStringIsASyntaxError() {
+    assertEquals(
+        "Unterminated string literal", failure("'abc").message(), "the string never closes");
+  }
+
+  @Test
+  public void aDecimalPointNeedsADigitAfterIt() {
+    assertEquals(
+        "Expected digit after decimal point", failure("1.").message(), "1. is not a number");
+  }
+
+  @Test
+  public void aReaderFailureIsReportedAsAnIllegalState() throws IOException {
+    try (Reader broken =
         new Reader() {
           @Override
           public int read(char[] buffer, int offset, int length) throws IOException {
-            throw new IOException("boom");
+            throw new IOException("disk gone");
           }
 
           @Override
           public void close() {}
-        };
-
-    assertThrows(IllegalStateException.class, () -> new Lexer(failingReader, KeywordTable.v1()));
-  }
-
-  @Test
-  public void preservesEverySourceCharacterAsTriviaOrTokenText() {
-    String source =
-        """
-                # file comment
-                let   name:string='Ada'; # inline comment
-
-                println(name);\s\s
-                """;
-    Lexer lexer = lex(source);
-    StringBuilder rebuilt = new StringBuilder();
-    Token token;
-    do {
-      token = lexer.next();
-      rebuilt.append(token.leadingTrivia()).append(token.text());
-    } while (!TokenType.EOF.equals(token.type()));
-
-    assertEquals(
-        source, rebuilt.toString(), "expected every source character preserved as trivia or text");
+        }) {
+      assertThrows(
+          IllegalStateException.class,
+          () -> Lexer.v1_0(broken, new TokenNames()),
+          "an I/O failure is not a diagnostic about the program");
+    }
   }
 }

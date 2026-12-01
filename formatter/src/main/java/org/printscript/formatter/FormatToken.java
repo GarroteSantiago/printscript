@@ -17,7 +17,7 @@ import org.printscript.tokens.Lexeme;
  * <p>The {@code is…} and {@code opens…}/{@code closes…} roles let the formatter track statements,
  * blocks and parentheses. They default to false and each kind overrides only its own.
  */
-public abstract class FormatToken {
+public class FormatToken {
   private final Lexeme lexeme;
 
   FormatToken(Lexeme lexeme) {

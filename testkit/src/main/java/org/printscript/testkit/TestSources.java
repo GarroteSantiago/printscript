@@ -9,8 +9,7 @@ import org.printscript.parser.Parser11;
 import org.printscript.syntax.StatementStream;
 import org.printscript.syntax.StmtAlg10;
 import org.printscript.syntax.StmtAlg11;
-import org.printscript.tokens.TokenAlg10;
-import org.printscript.tokens.TokenAlg11;
+import org.printscript.tokens.TokenStream;
 
 /**
  * Turns source text into pipeline input for tests: tokens built by any token algebra, or statements
@@ -20,16 +19,14 @@ import org.printscript.tokens.TokenAlg11;
 public final class TestSources {
   private TestSources() {}
 
-  /** Every token of a 1.0 program, end-of-input included, built by {@code alg}. */
-  public static <T> List<T> tokens10(String source, TokenAlg10<T> alg) {
-    Lexer<T> lexer = Lexer.v1_0(new StringReader(source), alg);
-    return drainTokens(lexer::next, source);
+  /** The tokens of a 1.0 program named by {@link TokenNames}, up to and including {@code EOF}. */
+  public static List<String> tokenNames10(String source) {
+    return untilEof(Lexer.v1_0(new StringReader(source), new TokenNames()));
   }
 
-  /** Every token of a 1.1 program, end-of-input included, built by {@code alg}. */
-  public static <T> List<T> tokens11(String source, TokenAlg11<T> alg) {
-    Lexer<T> lexer = Lexer.v1_1(new StringReader(source), alg);
-    return drainTokens(lexer::next, source);
+  /** The tokens of a 1.1 program named by {@link TokenNames}, up to and including {@code EOF}. */
+  public static List<String> tokenNames11(String source) {
+    return untilEof(Lexer.v1_1(new StringReader(source), new TokenNames()));
   }
 
   /** Every statement of a 1.0 program, built by {@code alg}. */
@@ -42,13 +39,24 @@ public final class TestSources {
     return drain(Parser11.v1_1(tokens -> Lexer.v1_1(new StringReader(source), tokens), alg));
   }
 
-  private static <T> List<T> drainTokens(java.util.function.Supplier<T> next, String source) {
-    // A program of n characters has at most n tokens plus the end of input.
-    List<T> tokens = new ArrayList<>();
-    for (int i = 0; i <= source.length(); i++) {
-      tokens.add(next.get());
-    }
-    return List.copyOf(tokens);
+  private static List<String> untilEof(TokenStream<String> tokens) {
+    List<String> names = new ArrayList<>();
+    String name;
+    do {
+      name = tokens.next();
+      names.add(name);
+    } while (!"EOF".equals(name));
+    return List.copyOf(names);
+  }
+
+  /** The statements of a 1.0 program as printed by {@link Show}. */
+  public static List<String> shown10(String source) {
+    return statements10(source, new Show());
+  }
+
+  /** The statements of a 1.1 program as printed by {@link Show}. */
+  public static List<String> shown11(String source) {
+    return statements11(source, new Show());
   }
 
   private static <S> List<S> drain(StatementStream<S> statements) {

@@ -19,7 +19,7 @@ public class FormatTokens10 implements TokenAlg10<FormatToken> {
 
   /** A kind with no spacing opinion of its own and no role. */
   static FormatToken plain(Lexeme lexeme) {
-    return new FormatToken(lexeme) {};
+    return new FormatToken(lexeme);
   }
 
   /** {@code =} and the arithmetic operators: the same setting on both sides of the token. */

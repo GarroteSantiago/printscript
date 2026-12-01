@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.printscript.lexer.KeywordTable;
-import org.printscript.testkit.TestSources;
 
 class PrintScriptFormatterV11Test {
   private static final String DECLARES_FLAG_TRUE = "let flag: boolean = true;\n";
@@ -25,7 +23,7 @@ class PrintScriptFormatterV11Test {
           Optional.of(true));
 
   private String format(String source, FormatterConfig config) {
-    return Formatting.formatV11(TestSources.tokensOf(source, KeywordTable.v1_1()), config);
+    return Formatting.formatV11(source, config);
   }
 
   @Test

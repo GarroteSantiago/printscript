@@ -122,4 +122,11 @@ public class Eval10 implements CoreAlg10<Evaluator, Executor> {
   protected static DiagnosticException runtime(String message, SourceSpan span) {
     return new DiagnosticException(Diagnostic.error(Phase.RUNTIME, message, span));
   }
+
+  /** A run-time failure caused by a lower-level exception, kept as its cause. */
+  protected static DiagnosticException runtime(String message, SourceSpan span, Throwable cause) {
+    DiagnosticException failure = runtime(message, span);
+    failure.initCause(cause);
+    return failure;
+  }
 }

@@ -55,7 +55,7 @@ public class Checker11<K, X, Y> extends Checker10<X, Y>
       SourceSpan span) {
     return scope -> {
       Typed<X> test = condition.check(scope, Optional.empty());
-      if (test.type() != Types.BOOLEAN) {
+      if (!test.type().equals(Types.BOOLEAN)) {
         throw error("if condition must be boolean, got " + test.type(), condition.span());
       }
       List<Y> thenCore = block(thenBranch, scope);
@@ -78,7 +78,7 @@ public class Checker11<K, X, Y> extends Checker10<X, Y>
     requireArity(name, arguments, span);
     Checkable<X> argument = arguments.getFirst();
     Typed<X> text = argument.check(scope, Optional.of(Types.STRING));
-    if (text.type() != Types.STRING) {
+    if (!text.type().equals(Types.STRING)) {
       throw error(
           "Callable '" + name + "' expects string but received " + text.type(), argument.span());
     }

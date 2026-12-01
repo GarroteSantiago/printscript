@@ -31,13 +31,21 @@ import org.printscript.typechecker.Scope.Symbol;
  * <p>The first error throws a SEMANTIC {@link DiagnosticException} and stops the statement.
  */
 public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableStatement<Y>> {
+  private static final int BUILTIN_ARITY = 1;
+
   private final CoreAlg10<X, Y> core;
   private final Types types = new Types();
   private final Map<String, Builtin<X>> builtins = new HashMap<>();
 
   public Checker10(CoreAlg10<X, Y> core) {
     this.core = core;
-    builtins.put("println", this::println);
+    builtins.put(
+        "println",
+        (name, arguments, scope, expected, span) -> {
+          requireArity(name, arguments, span);
+          Typed<X> argument = arguments.getFirst().check(scope, Optional.of(Types.STRING));
+          return typed(Types.UNIT, core.println(argument.core()));
+        });
   }
 
   /** A builtin's type rule; it elaborates the call or throws. */
@@ -101,10 +109,10 @@ public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableS
         (scope, expected) -> {
           Typed<X> l = left.check(scope, Optional.empty());
           Typed<X> r = right.check(scope, Optional.empty());
-          if (l.type() == Types.STRING || r.type() == Types.STRING) {
+          if (l.type().equals(Types.STRING) || r.type().equals(Types.STRING)) {
             return typed(Types.STRING, core.concatenate(l.core(), r.core()));
           }
-          if (l.type() == Types.NUMBER && r.type() == Types.NUMBER) {
+          if (l.type().equals(Types.NUMBER) && r.type().equals(Types.NUMBER)) {
             return typed(Types.NUMBER, core.add(l.core(), r.core(), span));
           }
           throw operatorError("+", l, r, span);
@@ -143,7 +151,7 @@ public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableS
         (scope, expected) -> {
           Typed<X> l = left.check(scope, Optional.empty());
           Typed<X> r = right.check(scope, Optional.empty());
-          if (l.type() == Types.NUMBER && r.type() == Types.NUMBER) {
+          if (l.type().equals(Types.NUMBER) && r.type().equals(Types.NUMBER)) {
             return typed(Types.NUMBER, operation.apply(l.core(), r.core(), span));
           }
           throw operatorError(symbol, l, r, span);
@@ -163,21 +171,10 @@ public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableS
         });
   }
 
-  private Typed<X> println(
-      String name,
-      List<Checkable<X>> arguments,
-      Scope scope,
-      Optional<Type> expected,
-      SourceSpan span) {
-    requireArity(name, arguments, span);
-    Typed<X> argument = arguments.getFirst().check(scope, Optional.of(Types.STRING));
-    return typed(Types.UNIT, core.println(argument.core()));
-  }
-
   /** Every PrintScript builtin takes exactly one argument. */
   protected static <X> void requireArity(
       String name, List<Checkable<X>> arguments, SourceSpan span) {
-    if (arguments.size() != 1) {
+    if (arguments.size() != BUILTIN_ARITY) {
       throw error("Callable '" + name + "' expects 1 argument(s)", span);
     }
   }
@@ -272,7 +269,7 @@ public class Checker10<X, Y> implements StmtAlg10<Type, Checkable<X>, CheckableS
   }
 
   private static <X> void requireSame(Type expected, Typed<X> actual, Checkable<X> where) {
-    if (actual.type() != expected) {
+    if (!actual.type().equals(expected)) {
       throw error("Cannot assign " + actual.type() + " to " + expected, where.span());
     }
   }

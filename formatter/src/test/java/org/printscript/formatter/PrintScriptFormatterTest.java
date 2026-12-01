@@ -6,15 +6,13 @@ import java.io.StringWriter;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.printscript.testkit.TestConfigs;
-import org.printscript.testkit.TestSources;
 
 class PrintScriptFormatterTest {
   @Test
   public void normalizesControlledSpacingAndPreservesCommentsAndTokenText() {
     String source = "let   a:string='value'; # keep\nprintln(a);";
 
-    String formatted =
-        Formatting.format(TestSources.tokensOf(source), TestConfigs.formatterDefaults());
+    String formatted = Formatting.format(source, TestConfigs.formatterDefaults());
 
     assertEquals(
         "let a: string = 'value';# keep\nprintln(a);\n", formatted, "expected normalized spacing");
@@ -24,9 +22,7 @@ class PrintScriptFormatterTest {
   public void insertsBlankLinesBetweenConsecutivePrintlnCalls() {
     String source = "println(\"a\");\nprintln(\"b\");";
 
-    String formatted =
-        Formatting.format(
-            TestSources.tokensOf(source), TestConfigs.formatterOneBlankLineAfterPrintln());
+    String formatted = Formatting.format(source, TestConfigs.formatterOneBlankLineAfterPrintln());
 
     assertEquals(
         "println(\"a\");\n\nprintln(\"b\");\n",
@@ -38,9 +34,7 @@ class PrintScriptFormatterTest {
   public void doesNotInsertBlankLinesAfterANonPrintlnStatement() {
     String source = "let text: string = \"hello\";\nprintln(text);";
 
-    String formatted =
-        Formatting.format(
-            TestSources.tokensOf(source), TestConfigs.formatterOneBlankLineAfterPrintln());
+    String formatted = Formatting.format(source, TestConfigs.formatterOneBlankLineAfterPrintln());
 
     assertEquals(
         "let text: string = \"hello\";\nprintln(text);\n",
@@ -52,9 +46,9 @@ class PrintScriptFormatterTest {
   public void writesFormattedStatementsToAppendable() throws Exception {
     var output = new StringWriter();
 
-    new PrintScriptFormatter(SpacingRules.v1())
+    new PrintScriptFormatter()
         .formatAll(
-            TestSources.tokensOf("println(\"a\");\nprintln(\"b\");"),
+            Formatting.tokens10("println(\"a\");\nprintln(\"b\");"),
             TestConfigs.formatterOneBlankLineAfterPrintln(),
             output);
 
@@ -81,7 +75,7 @@ class PrintScriptFormatterTest {
             Optional.empty(),
             Optional.empty());
 
-    String formatted = Formatting.format(TestSources.tokensOf(source), config);
+    String formatted = Formatting.format(source, config);
 
     assertEquals(
         "let a: string  =  \"value\";\n",
@@ -106,7 +100,7 @@ class PrintScriptFormatterTest {
             Optional.empty(),
             Optional.empty());
 
-    String formatted = Formatting.format(TestSources.tokensOf(source), config);
+    String formatted = Formatting.format(source, config);
 
     assertEquals(
         "let something :string = \"value\";",
@@ -131,7 +125,7 @@ class PrintScriptFormatterTest {
             Optional.empty(),
             Optional.empty());
 
-    String formatted = Formatting.format(TestSources.tokensOf(source), config);
+    String formatted = Formatting.format(source, config);
 
     assertEquals(
         "let something : string = \"value\";\nprintln ( something );",
@@ -141,7 +135,7 @@ class PrintScriptFormatterTest {
 
   @Test
   public void mandatoryLineBreakAfterStatementForcesNewlinesBetweenStatements() {
-    var tokens = TestSources.tokensOf("let a: string = \"x\";let b: string = \"y\";");
+    var tokens = "let a: string = \"x\";let b: string = \"y\";";
     FormatterConfig config =
         new FormatterConfig(
             Optional.empty(),
@@ -168,9 +162,7 @@ class PrintScriptFormatterTest {
   public void aCallInsideALargerExpressionIsNotTreatedAsAPrintlnStatement() {
     String source = "println(\"a\") + 1;\nprintln(\"b\");";
 
-    String formatted =
-        Formatting.format(
-            TestSources.tokensOf(source), TestConfigs.formatterOneBlankLineAfterPrintln());
+    String formatted = Formatting.format(source, TestConfigs.formatterOneBlankLineAfterPrintln());
 
     assertEquals(
         "println(\"a\") + 1;\nprintln(\"b\");\n",
@@ -182,8 +174,7 @@ class PrintScriptFormatterTest {
   public void formatsSyntacticallyInvalidTokensWithoutValidating() {
     String source = "let x number = 1;";
 
-    String formatted =
-        Formatting.format(TestSources.tokensOf(source), TestConfigs.formatterDefaults());
+    String formatted = Formatting.format(source, TestConfigs.formatterDefaults());
 
     assertEquals("let x number = 1;\n", formatted, "expected formatting to never validate");
   }

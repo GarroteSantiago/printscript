@@ -60,6 +60,9 @@ public final class PrintScript {
     StatementStream<Executor> program(
         Reader source, OutputPort output, InputPort input, EnvironmentPort env);
 
+    /** Statements to check and run one by one, for an interactive session. */
+    StatementStream<CheckableStatement<Executor>> interactive(Reader source, OutputPort output);
+
     /** Each statement checked and analyzed from one parse (paper §7.3, {@code Combine}). */
     StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(Reader source);
   }
@@ -77,6 +80,12 @@ public final class PrintScript {
           return new CheckedStatements<>(
               Parser10.v1_0(alg -> Lexer.v1_0(source, alg), new Checker10<>(new Eval10(output))),
               Scope.empty());
+        }
+
+        @Override
+        public StatementStream<CheckableStatement<Executor>> interactive(
+            Reader source, OutputPort output) {
+          return Parser10.v1_0(alg -> Lexer.v1_0(source, alg), new Checker10<>(new Eval10(output)));
         }
 
         @Override
@@ -105,6 +114,12 @@ public final class PrintScript {
         }
 
         @Override
+        public StatementStream<CheckableStatement<Executor>> interactive(
+            Reader source, OutputPort output) {
+          return Parser11.v1_1(alg -> Lexer.v1_1(source, alg), new Checker11<>(new Eval11(output)));
+        }
+
+        @Override
         public StatementStream<Pair<CheckableStatement<Executor>, Analysis>> analysis(
             Reader source) {
           return Parser11.v1_1(
@@ -126,6 +141,16 @@ public final class PrintScript {
             return V1_1;
           }
         });
+  }
+
+  /**
+   * A session that checks and runs a program typed in piece by piece, keeping its state between
+   * submissions. {@code readInput} and {@code readEnv} are not available in it.
+   */
+  public InteractiveSession interactive(LanguageVersion version, Consumer<String> output) {
+    Language language = languageFor(version);
+    return new InteractiveSession(
+        source -> language.interactive(new java.io.StringReader(source), output::accept));
   }
 
   public CommandResult<RuntimeEnvironment> execute(

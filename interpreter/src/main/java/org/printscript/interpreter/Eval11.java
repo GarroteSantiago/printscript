@@ -30,15 +30,14 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
 
   /** An evaluator with no input or environment: {@code readInput}/{@code readEnv} fail. */
   public Eval11(OutputPort output) {
-    this(output, Eval11::noInput, Eval11::noEnvironment);
-  }
-
-  private static String noInput(String prompt) {
-    throw new UnsupportedOperationException("readInput is not available in this context");
-  }
-
-  private static java.util.Optional<String> noEnvironment(String name) {
-    throw new UnsupportedOperationException("readEnv is not available in this context");
+    this(
+        output,
+        prompt -> {
+          throw new UnsupportedOperationException("readInput is not available in this context");
+        },
+        name -> {
+          throw new UnsupportedOperationException("readEnv is not available in this context");
+        });
   }
 
   // ── value types: how to read each one from text
@@ -49,7 +48,7 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
       try {
         return values.number(new BigDecimal(text));
       } catch (NumberFormatException exception) {
-        throw runtime("Expected a number but got '" + text + "'", span);
+        throw runtime("Expected a number but got '" + text + "'", span, exception);
       }
     };
   }
@@ -84,7 +83,7 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
       try {
         text = input.readLine(prompt.evaluate(environment).show());
       } catch (UnsupportedOperationException unsupported) {
-        throw runtime(unsupported.getMessage(), span);
+        throw runtime(unsupported.getMessage(), span, unsupported);
       }
       return target.read(text, span);
     };
@@ -101,7 +100,7 @@ public class Eval11 extends Eval10 implements CoreAlg11<ValueReader, Evaluator, 
                 .orElseThrow(
                     () -> runtime("Environment variable '" + variable + "' is not set", span));
       } catch (UnsupportedOperationException unsupported) {
-        throw runtime(unsupported.getMessage(), span);
+        throw runtime(unsupported.getMessage(), span, unsupported);
       }
       return target.read(text, span);
     };
