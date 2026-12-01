@@ -26,6 +26,7 @@ javaModules {
         'lexer',
         'types',
         'ast',
+        'syntax',
         'parser',
         'typetable',
         'typechecker',

@@ -8,6 +8,9 @@ import java.util.function.Function;
 import org.printscript.analyzer.AnalyzerConfig;
 import org.printscript.analyzer.NamingStyleRules;
 import org.printscript.analyzer.StaticAnalyzer;
+import org.printscript.ast.LegacyAst;
+import org.printscript.ast.StatementSource;
+import org.printscript.ast.nodes.statements.StatementSyntax;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticException;
 import org.printscript.diagnostics.Severity;
@@ -20,9 +23,9 @@ import org.printscript.interpreter.ArithmeticOperators;
 import org.printscript.interpreter.Interpreter;
 import org.printscript.interpreter.RuntimeEnvironment;
 import org.printscript.lexer.Lexer;
-import org.printscript.parser.StatementSyntaxReader;
-import org.printscript.tokens.LegacyTokens;
-import org.printscript.tokens.TokenSource;
+import org.printscript.parser.Parser10;
+import org.printscript.parser.Parser11;
+import org.printscript.syntax.StatementStream;
 import org.printscript.tokens.TokenStream;
 import org.printscript.typechecker.SemanticContext;
 import org.printscript.typechecker.ValidatingStatementSource;
@@ -53,11 +56,25 @@ public final class PrintScript {
   private static final String READING_STATEMENTS = "Reading statements";
 
   private record LanguagePipeline(
-      Function<Reader, TokenSource> tokens,
+      Function<Reader, StatementStream<StatementSyntax>> statements,
       Function<Reader, TokenStream<FormatToken>> formatTokens,
       boolean v11,
       ArithmeticOperators operators,
       StaticAnalyzer staticAnalyzer) {}
+
+  private static StatementSource legacy(StatementStream<StatementSyntax> statements) {
+    return new StatementSource() {
+      @Override
+      public boolean hasNext() {
+        return statements.hasNext();
+      }
+
+      @Override
+      public StatementSyntax next() {
+        return statements.next();
+      }
+    };
+  }
 
   private LanguagePipeline pipelineFor(LanguageVersion version) {
     return version.accept(
@@ -65,7 +82,7 @@ public final class PrintScript {
           @Override
           public LanguagePipeline visitV1_0() {
             return new LanguagePipeline(
-                source -> Lexer.v1_0(source, new LegacyTokens())::next,
+                source -> Parser10.v1_0(alg -> Lexer.v1_0(source, alg), new LegacyAst()),
                 source -> Lexer.v1_0(source, new FormatTokens10()),
                 false,
                 ArithmeticOperators.v1(),
@@ -75,7 +92,7 @@ public final class PrintScript {
           @Override
           public LanguagePipeline visitV1_1() {
             return new LanguagePipeline(
-                source -> Lexer.v1_1(source, new LegacyTokens())::next,
+                source -> Parser11.v1_1(alg -> Lexer.v1_1(source, alg), new LegacyAst()),
                 source -> Lexer.v1_1(source, new FormatTokens11()),
                 true,
                 ArithmeticOperators.v1(),
@@ -104,7 +121,7 @@ public final class PrintScript {
       ProgressReporter progress) {
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(pipeline.tokens().apply(source));
+      var statements = legacy(pipeline.statements().apply(source));
       var validated =
           new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
       progress.report("Executing statements");
@@ -142,7 +159,7 @@ public final class PrintScript {
     AtomicInteger errorCount = new AtomicInteger();
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(pipeline.tokens().apply(source));
+      var statements = legacy(pipeline.statements().apply(source));
       var validated =
           new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
       progress.report("Analyzing statements");
@@ -169,7 +186,7 @@ public final class PrintScript {
     LanguagePipeline pipeline = pipelineFor(version);
     try {
       progress.report(READING_STATEMENTS);
-      var statements = new StatementSyntaxReader(pipeline.tokens().apply(source));
+      var statements = legacy(pipeline.statements().apply(source));
       var validated =
           new ValidatingStatementSource(statements, SemanticContext.forVersion(pipeline.v11()));
       validated.drain();

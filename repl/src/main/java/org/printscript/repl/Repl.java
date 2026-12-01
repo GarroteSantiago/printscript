@@ -10,14 +10,15 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import org.printscript.ast.StatementSource;
+import org.printscript.ast.LegacyAst;
 import org.printscript.ast.nodes.statements.StatementSyntax;
 import org.printscript.diagnostics.Diagnostic;
 import org.printscript.diagnostics.DiagnosticCode;
 import org.printscript.diagnostics.DiagnosticException;
 import org.printscript.lexer.Lexer;
-import org.printscript.parser.StatementSyntaxReader;
-import org.printscript.tokens.LegacyTokens;
+import org.printscript.parser.Parser10;
+import org.printscript.parser.Parser11;
+import org.printscript.syntax.StatementStream;
 
 /**
  * The REPL adapter: a second, thin composition root alongside {@code cli}, reading statements from
@@ -126,11 +127,12 @@ public final class Repl {
   private static Parsed parse(String source, boolean v11) {
     List<StatementSyntax> statements = new ArrayList<>();
     try {
-      StatementSource reader =
-          new StatementSyntaxReader(
-              v11
-                  ? Lexer.v1_1(new StringReader(source), new LegacyTokens())::next
-                  : Lexer.v1_0(new StringReader(source), new LegacyTokens())::next);
+      StatementStream<StatementSyntax> reader;
+      if (v11) {
+        reader = Parser11.v1_1(alg -> Lexer.v1_1(new StringReader(source), alg), new LegacyAst());
+      } else {
+        reader = Parser10.v1_0(alg -> Lexer.v1_0(new StringReader(source), alg), new LegacyAst());
+      }
       while (reader.hasNext()) {
         statements.add(reader.next());
       }

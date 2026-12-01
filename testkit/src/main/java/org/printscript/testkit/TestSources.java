@@ -3,12 +3,13 @@ package org.printscript.testkit;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import org.printscript.ast.LegacyAst;
 import org.printscript.ast.StatementSource;
 import org.printscript.ast.nodes.statements.StatementSyntax;
 import org.printscript.lexer.Lexer;
-import org.printscript.parser.StatementSyntaxReader;
-import org.printscript.tokens.LegacyTokens;
-import org.printscript.tokens.TokenSource;
+import org.printscript.parser.Parser10;
+import org.printscript.parser.Parser11;
+import org.printscript.syntax.StatementStream;
 
 /**
  * Test-only helper that centralizes "turn this string into pipeline data" — the {@code new
@@ -20,20 +21,26 @@ import org.printscript.tokens.TokenSource;
 public final class TestSources {
   private TestSources() {}
 
-  public static TokenSource tokensOf(String source) {
-    return Lexer.v1_0(new StringReader(source), new LegacyTokens())::next;
-  }
-
-  public static TokenSource tokensOf11(String source) {
-    return Lexer.v1_1(new StringReader(source), new LegacyTokens())::next;
-  }
-
   public static StatementSource statementsOf(String source) {
-    return new StatementSyntaxReader(tokensOf(source));
+    return adapt(Parser10.v1_0(alg -> Lexer.v1_0(new StringReader(source), alg), new LegacyAst()));
   }
 
   public static StatementSource statementsOf11(String source) {
-    return new StatementSyntaxReader(tokensOf11(source));
+    return adapt(Parser11.v1_1(alg -> Lexer.v1_1(new StringReader(source), alg), new LegacyAst()));
+  }
+
+  private static StatementSource adapt(StatementStream<StatementSyntax> statements) {
+    return new StatementSource() {
+      @Override
+      public boolean hasNext() {
+        return statements.hasNext();
+      }
+
+      @Override
+      public StatementSyntax next() {
+        return statements.next();
+      }
+    };
   }
 
   public static List<StatementSyntax> statementListOf(String source) {
